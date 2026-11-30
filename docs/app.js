@@ -47,8 +47,8 @@ function login(container,initialError=''){
   }
   function sent(justSent){
     inner.replaceChildren();
-    inner.append(node('h2','',justSent?'Consultez votre e-mail':'Utiliser mon lien ou mon code'));
-    if(justSent)inner.append(node('p','intro-copy','Si un compte actif correspond à '+email+', vous recevrez un message à cette adresse.'));
+    inner.append(node('h2','',justSent?'Demande de connexion reçue':'Utiliser mon lien ou mon code'));
+    if(justSent)inner.append(node('p','intro-copy','Si votre adresse est autorisée et que le service d’envoi est disponible, le code vous parviendra à '+email+'. Si vous ne le recevez pas, vérifiez vos courriers indésirables. Une limite d’envoi peut temporairement bloquer les nouveaux codes.'));
     const form=node('form');
     form.append(node('p','intro-copy','Saisissez le code du dernier e-mail reçu. Si le message contient un lien de connexion à la place, copiez ce lien avant de l’ouvrir, puis collez-le ici.'));
     const valueField=node('label','field','Lien ou code du dernier e-mail');
