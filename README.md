@@ -4,7 +4,7 @@ Site mobile de collecte et de gestion des rapports terrain de GLOBE Travel Retai
 
 ## Utilisation
 
-1. Ouvrir [Field Report](https://iainsights.github.io/field-report/) avec l’adresse e-mail de son compte Supabase Authentication actif et confirmé.
+1. Ouvrir [Field Report](https://iainsights.github.io/field-report/), saisir l’adresse e-mail et le mot de passe de son compte Supabase Authentication, puis sélectionner **Se connecter**.
 2. Depuis **Mes rapports**, créer un questionnaire ou dupliquer un rapport existant.
 3. Enregistrer, prévisualiser et publier le formulaire. Depuis **Gérer les accès**, sélectionner les adresses des membres de l’équipe dans la liste des comptes existants, puis copier le lien terrain.
 

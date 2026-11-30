@@ -1,4 +1,4 @@
-import {api,session,logout,sendLink,signInFromInput,consumeCallback,pendingEmail,authMessage} from './auth.js?v=20261130-auth2';
+import {api,session,logout,signInWithPassword,signInFromInput,consumeCallback,pendingEmail,authMessage} from './auth.js?v=20261130-password1';
 import {renderAdmin} from './admin.js';
 import {renderTerrain} from './terrain.js';
 import {icon} from './icons.js';
@@ -31,24 +31,33 @@ function login(container,initialError=''){
   <section class="login-side"><div class="login-inner"><div class="login-symbol" aria-hidden="true"></div><div id="login-content"></div></div></section>`;
   container.querySelector('.login-symbol').append(icon('lock',23));
   const inner=container.querySelector('#login-content');
-  let email=pendingEmail(),busy=false;
+  let email='',busy=false;
   function errorMessage(e){const s=inner.querySelector('[role=alert]');s.hidden=false;s.textContent=authMessage(e);}
   function start(err=''){
-    inner.innerHTML=`<h2>Connexion</h2><p class="intro-copy">Saisissez l’adresse de votre compte Supabase pour recevoir votre e-mail de connexion.</p><form><label class="field"><span>Adresse e-mail</span><input type="email" autocomplete="email" inputmode="email" placeholder="nom@entreprise.com" required></label><p class="notice error" role="alert" hidden></p><button class="btn primary full" type="submit">Recevoir mon e-mail de connexion</button></form>`;
-    const form=inner.querySelector('form'),input=form.querySelector('input'),b=form.querySelector('button');input.value=email;b.prepend(icon('mail',18));
-    const recovery=btn('J’ai déjà reçu un lien ou un code',()=>{
+    inner.innerHTML=`<h2>Connexion</h2><p class="intro-copy">Utilisez l’adresse e-mail et le mot de passe de votre compte.</p><form method="post"><label class="field"><span>Adresse e-mail</span><input type="email" autocomplete="username" inputmode="email" placeholder="nom@entreprise.com" required></label><label class="field"><span>Mot de passe</span><input type="password" autocomplete="current-password" required></label><p class="notice error" role="alert" hidden></p><button class="btn primary full" type="submit">Se connecter</button></form>`;
+    const form=inner.querySelector('form'),input=form.querySelector('input[type=email]'),password=form.querySelector('input[type=password]'),b=form.querySelector('button');
+    input.value=email;
+    const recovery=btn('J’ai déjà un code',()=>{
       if(busy)return;
-      email=input.value.trim();sent(false);
+      email=input.value.trim();password.value='';useCode();
     },'btn ghost resend');
     inner.append(recovery);
     if(slug){const context=node('p','link-context','Rapport demandé · '+slug);inner.prepend(context);}
     if(err)errorMessage(err);
-    form.onsubmit=async e=>{e.preventDefault();if(busy||!form.reportValidity()) return;busy=true;b.disabled=true;email=input.value.trim();try{await sendLink(email);sent(true);}catch(ex){errorMessage(ex);}finally{busy=false;b.disabled=false;}};
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if(busy||!form.reportValidity())return;
+      busy=true;b.disabled=true;b.textContent='Connexion en cours…';
+      form.querySelector('[role=alert]').hidden=true;
+      email=input.value.trim();
+      try{await signInWithPassword(email,password.value);password.value='';await render();}
+      catch(ex){errorMessage(ex);}
+      finally{busy=false;b.disabled=false;b.textContent='Se connecter';}
+    };
   }
-  function sent(justSent){
+  function useCode(){
     inner.replaceChildren();
-    inner.append(node('h2','',justSent?'Demande de connexion reçue':'Utiliser mon lien ou mon code'));
-    if(justSent)inner.append(node('p','intro-copy','Si votre adresse est autorisée et que le service d’envoi est disponible, le code vous parviendra à '+email+'. Si vous ne le recevez pas, vérifiez vos courriers indésirables. Une limite d’envoi peut temporairement bloquer les nouveaux codes.'));
+    inner.append(node('h2','','Utiliser mon lien ou mon code'));
     const form=node('form');
     form.append(node('p','intro-copy','Saisissez le code du dernier e-mail reçu. Si le message contient un lien de connexion à la place, copiez ce lien avant de l’ouvrir, puis collez-le ici.'));
     const valueField=node('label','field','Lien ou code du dernier e-mail');
@@ -57,7 +66,7 @@ function login(container,initialError=''){
     valueField.append(input);
     const emailField=node('label','field','Adresse e-mail ayant reçu le code');
     const emailInput=node('input');
-    emailInput.type='email';emailInput.autocomplete='email';emailInput.inputMode='email';emailInput.value=email;
+    emailInput.type='email';emailInput.autocomplete='email';emailInput.inputMode='email';emailInput.value=email||pendingEmail();
     emailField.append(emailInput);emailField.hidden=true;emailInput.disabled=true;
     function updateEmailField() {
       const numeric=/^[0-9]{1,10}$/.test(input.value.trim());
@@ -75,7 +84,7 @@ function login(container,initialError=''){
       catch(ex){errorMessage(ex);}
       finally{busy=false;valid.disabled=false;}
     };
-    const back=btn('Revenir à la demande d’e-mail',()=>{if(!busy)start();},'btn ghost resend');
+    const back=btn('Se connecter avec un mot de passe',()=>{if(!busy){start();inner.querySelector('input').focus();}},'btn ghost resend');
     inner.append(form,back);input.focus();
   }
   start(initialError);

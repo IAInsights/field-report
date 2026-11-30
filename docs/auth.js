@@ -2,7 +2,6 @@ import {SUPABASE_URL, PUBLISHABLE_KEY} from './config.js';
 
 const storageKey = 'globe.field-report.auth.v1';
 const pendingEmailKey = 'globe.field-report.pending-email.v1';
-const expectedPath = new URL('./', location.href).pathname;
 let authSession = null;
 let refreshing = null;
 try { authSession = JSON.parse(sessionStorage.getItem(storageKey)); } catch { /* storage unavailable */ }
@@ -15,7 +14,7 @@ function clearPendingEmail() {
 }
 
 function storeSession(data) {
-  if (!data?.access_token || !data?.refresh_token || !data?.user?.id) throw Error('La connexion est incomplète. Demande un nouveau lien.');
+  if (!data?.access_token || !data?.refresh_token || !data?.user?.id) throw Error('Le service a renvoyé une session incomplète. Réessaie dans quelques instants.');
   authSession = {access_token:data.access_token, refresh_token:data.refresh_token, expires_at:data.expires_at || Math.floor(Date.now()/1000) + Number(data.expires_in || 3600), user:{id:data.user.id,email:data.user.email}};
   clearPendingEmail();
   try { sessionStorage.setItem(storageKey, JSON.stringify(authSession)); } catch { /* use the in-memory session */ }
@@ -25,13 +24,13 @@ function clearSession() { authSession=null; try {sessionStorage.removeItem(stora
 export async function request(path, body, bearer, method = 'POST') {
   let response;
   try {
-    response = await fetch(SUPABASE_URL+path,{method,headers:{apikey:PUBLISHABLE_KEY,'Content-Type':'application/json',...(bearer ? {Authorization:'Bearer '+bearer}: {})},body: body === undefined ? undefined : JSON.stringify(body),cache:'no-store',referrerPolicy:'no-referrer'});
+    response = await fetch(SUPABASE_URL+path,{method,headers:{apikey:PUBLISHABLE_KEY,'Content-Type':'application/json',...(bearer ? {Authorization:'Bearer '+bearer}: {})},body: body === undefined ? undefined : JSON.stringify(body),cache:'no-store',referrerPolicy:'no-referrer',credentials:'omit',redirect:'error'});
   } catch {throw Error('Connexion au serveur interrompue. Vérifie le réseau puis réessaie.');}
   let data; try { data = await response.json(); } catch { data = null; }
   if(!response.ok) {
     const msg=data?.message || data?.msg || data?.error_description || data?.error;
     const error=new Error(typeof msg==='string' ? msg : 'Le serveur ne peut pas traiter cette demande.');
-    error.status=response.status;error.code=data?.code||data?.error_code;throw error;
+    error.status=response.status;error.code=data?.error_code||data?.code;throw error;
   }
   return data;
 }
@@ -54,12 +53,17 @@ export async function api(action,input={}) {
 export async function logout() {
   try {if(authSession)await request('/auth/v1/logout?scope=local',undefined,authSession.access_token);}finally{clearSession();clearPendingEmail();}
 }
-export async function sendLink(email) {
-  const path=location.origin+expectedPath;
-  const slug=new URL(location.href).searchParams.get('report');
-  if(slug && /^[a-z0-9-]+$/.test(slug)) try {sessionStorage.setItem('field-report.after-login',slug);} catch { /* use original tab */ }
-  await request('/functions/v1/field-report-login',{email,report:slug||undefined,redirect_to:path});
-  try {sessionStorage.setItem(pendingEmailKey,email.trim());} catch { /* optional for recovery */ }
+export async function signInWithPassword(email, password) {
+  if(location.protocol!=='https:' || new URL(SUPABASE_URL).protocol!=='https:') throw Error('Ouvre Field Report en HTTPS pour te connecter.');
+  try {
+    const data=await request('/auth/v1/token?grant_type=password',{email:email.trim().toLowerCase(),password});
+    storeSession(data);
+    try {sessionStorage.removeItem('field-report.after-login');} catch { /* legacy email routing hint */ }
+  } catch(error) {
+    if(error.status===429 || error.status>=500)throw error;
+    if([400,401,403,422].includes(error.status))throw Error('Adresse e-mail ou mot de passe incorrect.');
+    throw error;
+  }
 }
 export async function signInFromInput(value, email) {
   const token=value.trim();let body;
@@ -87,7 +91,7 @@ const authParameters=[...callbackKeys,'provider_token','provider_refresh_token',
 
 export function authMessage(error) {
   const code=error?.code;
-  if(code==='otp_expired')return 'Ce lien ou ce code a expiré, a déjà été utilisé ou a été remplacé. Utilise le dernier e-mail reçu ou demande un nouveau lien.';
+  if(code==='otp_expired')return 'Ce lien ou ce code a expiré, a déjà été utilisé ou a été remplacé. Connecte-toi avec ton adresse e-mail et ton mot de passe.';
   if(code==='over_email_send_rate_limit'||code==='over_request_rate_limit'||error?.status===429)return 'Trop de demandes rapprochées. Patiente un instant avant de réessayer.';
   if(code==='otp_disabled')return 'La connexion par e-mail est indisponible. Contacte le responsable du site.';
   if(code==='access_denied')return 'La demande de connexion a été refusée. Tu peux réessayer avec le dernier e-mail reçu.';
