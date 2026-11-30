@@ -1,4 +1,4 @@
-import {api,session,logout,sendLink,signInFromInput,consumeCallback} from './auth.js';
+import {api,session,logout,sendLink,signInFromInput,consumeCallback,pendingEmail,authMessage} from './auth.js?v=20261130-auth2';
 import {renderAdmin} from './admin.js';
 import {renderTerrain} from './terrain.js';
 import {icon} from './icons.js';
@@ -31,23 +31,52 @@ function login(container,initialError=''){
   <section class="login-side"><div class="login-inner"><div class="login-symbol" aria-hidden="true"></div><div id="login-content"></div></div></section>`;
   container.querySelector('.login-symbol').append(icon('lock',23));
   const inner=container.querySelector('#login-content');
-  let email='',busy=false;
-  function errorMessage(e){const s=inner.querySelector('[role=alert]');s.hidden=false;s.textContent=(e?.status===403||e?.status===401)?'Le lien a expiré ou a déjà été utilisé. Demande un nouveau lien.':e?.message||String(e);}
+  let email=pendingEmail(),busy=false;
+  function errorMessage(e){const s=inner.querySelector('[role=alert]');s.hidden=false;s.textContent=authMessage(e);}
   function start(err=''){
-    inner.innerHTML=`<h2>Connexion</h2><p class="intro-copy">Saisissez l’adresse e-mail de votre compte Supabase existant pour recevoir un lien de connexion.</p><form><label class="field"><span>Adresse e-mail</span><input type="email" autocomplete="email" inputmode="email" placeholder="nom@entreprise.com" required></label><p class="notice error" role="alert" hidden></p><button class="btn primary full" type="submit">Recevoir mon lien</button></form>`;
+    inner.innerHTML=`<h2>Connexion</h2><p class="intro-copy">Saisissez l’adresse de votre compte Supabase pour recevoir votre e-mail de connexion.</p><form><label class="field"><span>Adresse e-mail</span><input type="email" autocomplete="email" inputmode="email" placeholder="nom@entreprise.com" required></label><p class="notice error" role="alert" hidden></p><button class="btn primary full" type="submit">Recevoir mon e-mail de connexion</button></form>`;
     const form=inner.querySelector('form'),input=form.querySelector('input'),b=form.querySelector('button');input.value=email;b.prepend(icon('mail',18));
+    const recovery=btn('J’ai déjà reçu un lien ou un code',()=>{
+      if(busy)return;
+      email=input.value.trim();sent(false);
+    },'btn ghost resend');
+    inner.append(recovery);
     if(slug){const context=node('p','link-context','Rapport demandé · '+slug);inner.prepend(context);}
     if(err)errorMessage(err);
-    form.onsubmit=async e=>{e.preventDefault();if(busy||!form.reportValidity()) return;busy=true;b.disabled=true;email=input.value.trim();try{await sendLink(email);sent();}catch(ex){errorMessage(ex);}finally{busy=false;b.disabled=false;}};
+    form.onsubmit=async e=>{e.preventDefault();if(busy||!form.reportValidity()) return;busy=true;b.disabled=true;email=input.value.trim();try{await sendLink(email);sent(true);}catch(ex){errorMessage(ex);}finally{busy=false;b.disabled=false;}};
   }
-  function sent(){
-    inner.replaceChildren();inner.append(node('h2','','Consultez votre e-mail'),node('p','intro-copy','Si un compte actif correspond à cette adresse, vous recevrez un message à '+email+'. Revenez dans cet onglet avec le lien ou le code reçu pour ouvrir votre espace.'));
-    const details=node('details','login-help');details.open=true;details.append(node('summary','','Utiliser mon lien ou mon code'));
-    const form=node('form');form.append(node('p','muted','Dans l’e-mail, copiez le lien de connexion sans l’ouvrir, puis collez-le ici. Si votre message contient un code, vous pouvez aussi le saisir.'));
-    const l=node('label','field','Lien ou code de connexion');const input=node('input');input.required=true;input.type='password';input.autocomplete='off';input.spellcheck=false;l.append(input);const valid=node('button','btn primary full','Se connecter');valid.type='submit';form.append(l,valid);details.append(form);
+  function sent(justSent){
+    inner.replaceChildren();
+    inner.append(node('h2','',justSent?'Consultez votre e-mail':'Utiliser mon lien ou mon code'));
+    if(justSent)inner.append(node('p','intro-copy','Si un compte actif correspond à '+email+', vous recevrez un message à cette adresse.'));
+    const form=node('form');
+    form.append(node('p','intro-copy','Saisissez le code du dernier e-mail reçu. Si le message contient un lien de connexion à la place, copiez ce lien avant de l’ouvrir, puis collez-le ici.'));
+    const valueField=node('label','field','Lien ou code du dernier e-mail');
+    const input=node('input');
+    input.type='password';input.required=true;input.autocomplete='one-time-code';input.spellcheck=false;
+    valueField.append(input);
+    const emailField=node('label','field','Adresse e-mail ayant reçu le code');
+    const emailInput=node('input');
+    emailInput.type='email';emailInput.autocomplete='email';emailInput.inputMode='email';emailInput.value=email;
+    emailField.append(emailInput);emailField.hidden=true;emailInput.disabled=true;
+    function updateEmailField() {
+      const numeric=/^[0-9]{1,10}$/.test(input.value.trim());
+      emailField.hidden=!numeric;emailInput.disabled=!numeric;emailInput.required=numeric;
+    }
+    input.addEventListener('input',updateEmailField);
+    const valid=node('button','btn primary full','Se connecter');valid.type='submit';
     const err=node('p','notice error');err.hidden=true;err.setAttribute('role','alert');
-    form.onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;valid.disabled=true;try{await signInFromInput(input.value,email);input.value='';await render();}catch(ex){errorMessage(ex);}finally{busy=false;valid.disabled=false;}};
-    inner.append(details,err,btn('Changer d’adresse ou renvoyer un lien',()=>start(),'btn ghost resend'));
+    form.append(valueField,emailField,err,valid);
+    form.onsubmit=async e=>{
+      e.preventDefault();updateEmailField();
+      if(busy||!form.reportValidity())return;
+      busy=true;valid.disabled=true;err.hidden=true;
+      try{await signInFromInput(input.value,emailInput.value);input.value='';await render();}
+      catch(ex){errorMessage(ex);}
+      finally{busy=false;valid.disabled=false;}
+    };
+    const back=btn('Revenir à la demande d’e-mail',()=>{if(!busy)start();},'btn ghost resend');
+    inner.append(form,back);input.focus();
   }
   start(initialError);
 }
@@ -81,9 +110,14 @@ window.addEventListener('popstate',()=>render());
 window.addEventListener('field:signout',()=>{me=null;void render();});
 document.getElementById('home').onclick=e=>{e.preventDefault();go();};
 try {
-  const callback=location.hash.includes('access_token=');
-  await consumeCallback();
-  if(callback && !new URL(location.href).searchParams.has('report')){const slug=sessionStorage.getItem('field-report.after-login');if(slug)history.replaceState(null,'',actionUrl(slug));}
+  const callback=await consumeCallback((current,incoming)=>window.confirm('Cet onglet utilise le compte '+current+'. Ouvrir la session du compte '+incoming+' ?'));
+  const route=new URL(location.href).searchParams;
+  if(callback==='authenticated'&&!route.has('report')&&!route.has('view')){
+    try{const slug=sessionStorage.getItem('field-report.after-login');if(slug)history.replaceState(null,'',actionUrl(slug));}catch{/* optional routing hint */}
+  }
   if(session())try{sessionStorage.removeItem('field-report.after-login');}catch{/* session storage unavailable */}
   await render();
-}catch(e){main.replaceChildren();const area=node('div');main.append(area);login(area,e);}
+}catch(e){
+  if(session()){await render();toast(authMessage(e));}
+  else{main.replaceChildren();const area=node('div');main.append(area);login(area,e);}
+}

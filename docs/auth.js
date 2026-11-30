@@ -1,14 +1,23 @@
 import {SUPABASE_URL, PUBLISHABLE_KEY} from './config.js';
 
 const storageKey = 'globe.field-report.auth.v1';
+const pendingEmailKey = 'globe.field-report.pending-email.v1';
 const expectedPath = new URL('./', location.href).pathname;
 let authSession = null;
 let refreshing = null;
 try { authSession = JSON.parse(sessionStorage.getItem(storageKey)); } catch { /* storage unavailable */ }
 
+export function pendingEmail() {
+  try { return sessionStorage.getItem(pendingEmailKey) || ''; } catch { return ''; }
+}
+function clearPendingEmail() {
+  try { sessionStorage.removeItem(pendingEmailKey); } catch { /* memory-only browser */ }
+}
+
 function storeSession(data) {
   if (!data?.access_token || !data?.refresh_token || !data?.user?.id) throw Error('La connexion est incomplète. Demande un nouveau lien.');
   authSession = {access_token:data.access_token, refresh_token:data.refresh_token, expires_at:data.expires_at || Math.floor(Date.now()/1000) + Number(data.expires_in || 3600), user:{id:data.user.id,email:data.user.email}};
+  clearPendingEmail();
   try { sessionStorage.setItem(storageKey, JSON.stringify(authSession)); } catch { /* use the in-memory session */ }
 }
 export function session() { return authSession; }
@@ -43,17 +52,22 @@ export async function api(action,input={}) {
   catch(error) { if(error.status!==401 || !authSession)throw error; await refresh();return request('/rest/v1/rpc/field_api',body,authSession.access_token); }
 }
 export async function logout() {
-  if(authSession)try {await request('/auth/v1/logout?scope=local',undefined,authSession.access_token);}finally{clearSession();}
+  try {if(authSession)await request('/auth/v1/logout?scope=local',undefined,authSession.access_token);}finally{clearSession();clearPendingEmail();}
 }
 export async function sendLink(email) {
   const path=location.origin+expectedPath;
   const slug=new URL(location.href).searchParams.get('report');
   if(slug && /^[a-z0-9-]+$/.test(slug)) try {sessionStorage.setItem('field-report.after-login',slug);} catch { /* use original tab */ }
   await request('/functions/v1/field-report-login',{email,report:slug||undefined,redirect_to:path});
+  try {sessionStorage.setItem(pendingEmailKey,email.trim());} catch { /* optional for recovery */ }
 }
 export async function signInFromInput(value, email) {
   const token=value.trim();let body;
-  if (/^[0-9]{6,10}$/.test(token)) body={email,token,type:'email'};
+  if (/^[0-9]{6,10}$/.test(token)) {
+    email=String(email||'').trim();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('Saisis l’adresse e-mail qui a reçu ce code.');
+    body={email,token,type:'email'};
+  }
   else {
     let url; try {url=new URL(token);}catch{throw Error('Colle le lien de connexion complet de ton e-mail, ou saisis le code reçu.');}
     // Outlook can wrap the original link in a Microsoft Safe Links URL.
@@ -68,12 +82,50 @@ export async function signInFromInput(value, email) {
   }
   storeSession(await request('/auth/v1/verify',body));
 }
-export async function consumeCallback() {
-  const params=new URLSearchParams(location.hash.slice(1));
-  if(!params.has('access_token')&&!params.has('error')&&!params.has('error_description'))return;
-  const token=params.get('access_token'); const rt=params.get('refresh_token');
-  history.replaceState(null,'',location.pathname+location.search);
-  if(!token||!rt)throw Error('Ce lien de connexion a expiré. Tu peux en demander un nouveau.');
+const callbackKeys=['access_token','refresh_token','error','error_code','error_description','code','token_hash','token'];
+const authParameters=[...callbackKeys,'provider_token','provider_refresh_token','expires_in','expires_at','token_type','type'];
+
+export function authMessage(error) {
+  const code=error?.code;
+  if(code==='otp_expired')return 'Ce lien ou ce code a expiré, a déjà été utilisé ou a été remplacé. Utilise le dernier e-mail reçu ou demande un nouveau lien.';
+  if(code==='over_email_send_rate_limit'||code==='over_request_rate_limit'||error?.status===429)return 'Trop de demandes rapprochées. Patiente un instant avant de réessayer.';
+  if(code==='otp_disabled')return 'La connexion par e-mail est indisponible. Contacte le responsable du site.';
+  if(code==='access_denied')return 'La demande de connexion a été refusée. Tu peux réessayer avec le dernier e-mail reçu.';
+  if(code==='callback_incomplete')return 'Le retour de connexion est incomplet. Tu peux utiliser ici le lien original ou le code du dernier e-mail.';
+  if(code==='callback_failure')return 'Le service de connexion a signalé une erreur. Tu peux réessayer avec le dernier e-mail reçu.';
+  if(error?.status===401||error?.status===403)return 'La connexion n’a pas pu être validée. Vérifie le lien ou le code du dernier e-mail reçu.';
+  if(error?.status>=500)return 'Le service de connexion est momentanément indisponible. Réessaie dans quelques instants.';
+  return error?.message||'La connexion n’a pas abouti. Réessaie dans quelques instants.';
+}
+function callbackError(code) {
+  const error=new Error();error.code=code;error.message=authMessage(error);return error;
+}
+export async function consumeCallback(confirmSwitch) {
+  const url=new URL(location.href);
+  const fragment=new URLSearchParams(url.hash.slice(1));
+  const fromHash=callbackKeys.some(key=>fragment.has(key));
+  const fromQuery=callbackKeys.some(key=>url.searchParams.has(key));
+  if(!fromHash&&!fromQuery)return 'none';
+  const params=new URLSearchParams(fromHash ? fragment : url.searchParams);
+  // Remove auth data from the address bar before asynchronous work; retain application routes.
+  if(fromHash)url.hash='';
+  if(fromQuery)for(const key of authParameters)url.searchParams.delete(key);
+  history.replaceState(null,'',url.pathname+url.search+url.hash);
+  const token=params.get('access_token'),rt=params.get('refresh_token');
+  if(!token||!rt) {
+    if(authSession)return 'retained';
+    if(params.has('error')||params.has('error_code')||params.has('error_description')){
+      const known=['otp_expired','otp_disabled','over_email_send_rate_limit','over_request_rate_limit','access_denied'];
+      const providerCode=params.get('error_code')||params.get('error');
+      throw callbackError(known.includes(providerCode)?providerCode:'callback_failure');
+    }
+    throw callbackError('callback_incomplete');
+  }
   const user=await request('/auth/v1/user',undefined,token,'GET');
+  if(authSession?.user?.id && user.id!==authSession.user.id){
+    const proceed=confirmSwitch && await confirmSwitch(authSession.user.email,user.email);
+    if(!proceed)return 'retained';
+  }
   storeSession({user,access_token:token,refresh_token:rt,expires_in:Number(params.get('expires_in'))||3600});
+  return 'authenticated';
 }
