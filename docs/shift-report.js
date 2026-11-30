@@ -121,20 +121,87 @@ export function shiftForm(config, session, place, formatDay, journal, submit, re
   const activity=part('Activité du shift');
   const metrics=el('div','report-counts');
   const counts={};
+  const countErrors={};
+  let activityErrors={};
+  const breakdown=el('div','report-breakdown');
+  const breakdownTitle=el('h4','','Répartition des passagers approchés');
+  const breakdownStatus=el('div');
+  breakdownStatus.setAttribute('role','status');
+  const breakdownHint=el('p','report-breakdown-hint');
+  const shares=el('dl','report-shares');
+  const shareValues=['Approches seules','Échanges qualifiés sans accompagnement','Accompagnés en boutique'].map(label=>{
+    const row=el('div'), value=el('dd');
+    row.append(el('dt','',label),value);
+    shares.append(row);
+    return value;
+  });
+  const percent=new Intl.NumberFormat('fr-FR',{style:'percent',maximumFractionDigits:1});
+  breakdownStatus.append(breakdownHint,shares);
+  breakdown.append(breakdownTitle,breakdownStatus);
+  function updateActivity(requireAll=false) {
+    const {approached,qualified,accompanied}=summary;
+    const approachLimit=validCount(approached) ? approached : MAX;
+    const qualifiedLimit=validCount(qualified) ? qualified : MAX;
+    counts.qualified.max=counts.leaflets.max=String(approachLimit);
+    counts.accompanied.max=String(Math.min(approachLimit,qualifiedLimit));
+
+    const errors={};
+    for (const [key,input] of Object.entries(counts)) {
+      const value=summary[key], missing=value==='' || value==null;
+      if (input.validity?.badInput || (!missing && !validCount(value))) {
+        errors[key]='Saisis un nombre entier entre 0 et '+input.max+'.';
+      } else if (missing) {
+        if (requireAll) errors[key]='Renseigne les quatre totaux du shift, avec 0 si besoin.';
+      } else if (key==='accompanied' && qualifiedLimit<=approachLimit && value>qualifiedLimit) {
+        errors[key]='Les accompagnements dépassent le nombre d’échanges qualifiés ('+qualifiedLimit+' maximum).';
+      } else if (key!=='approached' && value>approachLimit) {
+        const subject={qualified:'Les échanges qualifiés',accompanied:'Les accompagnements',leaflets:'Les leaflets distribués'};
+        errors[key]=subject[key]+' dépassent le nombre de passagers approchés ('+approachLimit+' maximum).';
+      }
+      const message=errors[key] || '';
+      input.setAttribute('aria-invalid',String(Boolean(message)));
+      if (countErrors[key].textContent!==message) countErrors[key].textContent=message;
+    }
+    const validPassengers=[approached,qualified,accompanied].every(validCount) &&
+      !errors.approached && !errors.qualified && !errors.accompanied;
+    shares.hidden=!validPassengers;
+    breakdownHint.hidden=validPassengers;
+    if (validPassengers) {
+      [approached-qualified,qualified-accompanied,accompanied].forEach((n,i)=>{
+        const text=approached ? n+' · '+percent.format(n/approached) : '0';
+        if (shareValues[i].textContent!==text) shareValues[i].textContent=text;
+      });
+    } else {
+      const hint=errors.approached || errors.qualified || errors.accompanied
+        ? 'Corrige les totaux des passagers pour afficher la répartition.'
+        : 'Renseigne les trois totaux de passagers pour afficher la répartition.';
+      if (breakdownHint.textContent!==hint) breakdownHint.textContent=hint;
+    }
+    activityErrors=errors;
+    return errors;
+  }
   const needTotal=el('p','report-balance');
   function balance() {
-    if (!config.needs?.length || summary.qualified==='') {needTotal.textContent='';return;}
+    if (!config.needs?.length || !validCount(summary.qualified) ||
+      (validCount(summary.approached) && summary.qualified>summary.approached)) {needTotal.textContent='';return;}
     const sum=summary.needs.reduce((a,item)=>a+numberOrZero(item.quantity),0);
     const left=summary.qualified-sum;
     needTotal.textContent=left===0 ? 'Répartition complète.' : left>0
       ? left+' échange'+(left===1?'':'s')+' à répartir.' : 'La répartition dépasse le nombre d’échanges qualifiés.';
   }
   for (const [key,label] of [['approached','Passagers approchés'],['qualified','Dont échanges qualifiés'],['accompanied','Dont accompagnés en boutique'],['leaflets','Leaflets distribués']]) {
-    const field=quantity(label,summary[key],n=>{summary[key]=n;change();balance();},'0');
+    const field=quantity(label,summary[key],n=>{summary[key]=n;updateActivity();balance();updateStoreBalance();change();},'0');
+    const group=el('div','report-count-field');
+    const note=el('small','report-count-error');
+    note.id='shift-'+session.id+'-'+key+'-error';
+    note.setAttribute('aria-live','polite');
+    field.input.setAttribute('aria-describedby',note.id);
     field.input.setAttribute('aria-required','true');
-    counts[key]=field.input;metrics.append(field.node);
+    counts[key]=field.input;countErrors[key]=note;
+    group.append(field.node,note);metrics.append(group);
   }
-  activity.append(metrics);form.append(activity);
+  updateActivity();
+  activity.append(metrics,breakdown);form.append(activity);
 
   const needInputs=new Map();
   if (config.needs?.length) {
@@ -159,6 +226,51 @@ export function shiftForm(config, session, place, formatDay, journal, submit, re
   const hasStores=scoped.some(item=>item.isStore);
   const table=el('div','report-destinations');
   const editors=[];
+  const storeBalance=el('p','report-store-balance');
+  storeBalance.setAttribute('role','status');
+  const fillStore=button('Affecter le reste à cette boutique',()=>{
+    if (fillStore.hidden) return;
+    summary.destinations[0].accompanied=summary.accompanied;
+    editors[0].accompanied.value=String(summary.accompanied);
+    editors[0].accompanied.focus();
+    updateStoreBalance();change();
+  },'secondary');
+  function isShop(destination) {
+    if (typeof destination==='string') return scoped.some(d=>d.value===destination && d.isStore);
+    return Boolean(destination?.label?.trim() && shopCategories.has(destination.category));
+  }
+  function updateStoreBalance() {
+    const target=summary.accompanied;
+    const rows=summary.destinations;
+    fillStore.hidden=true;
+    let message='';
+    if (activityErrors.approached || activityErrors.qualified || activityErrors.accompanied) {
+      message='Corrige les totaux de passagers dans « Activité du shift ».';
+    } else if (!validCount(target)) {
+      message='Renseigne le nombre de passagers accompagnés dans « Activité du shift ».';
+    } else if (rows.some((row,i)=>!validCount(numberOrZero(row.accompanied)) || editors[i]?.accompanied.validity?.badInput)) {
+      message='Saisis un nombre entier positif ou nul dans « Accompagnements » pour chaque boutique.';
+    } else {
+      const assigned=rows.reduce((sum,row)=>sum+numberOrZero(row.accompanied),0);
+      const left=target-assigned;
+      const tally=assigned+' sur '+target+' en boutique. ';
+      if (left>0) {
+        message=tally+'Encore '+left+' passager'+(left===1?'':'s')+' à répartir. '+
+          (rows.length?'Complète « Accompagnements » ou ajoute une destination.':'Ajoute une destination et renseigne « Accompagnements ».');
+        fillStore.hidden=!(rows.length===1 && isShop(rows[0].destination));
+      } else if (left<0) {
+        const excess=-left;
+        message=tally+'Retire '+excess+' accompagnement'+(excess===1?'':'s')+' dans les lignes par boutique ou corrige le total du shift.';
+      } else if (target===0) {
+        message='Aucun accompagnement à répartir.';
+      } else if (rows.some(row=>row.accompanied>0 && !isShop(row.destination))) {
+        message=tally+'Précise la boutique d’arrivée de chaque accompagnement.';
+      } else {
+        message=tally+'Répartition complète.';
+      }
+    }
+    if (storeBalance.textContent!==message) storeBalance.textContent=message;
+  }
   function redraw() {
     table.replaceChildren(); editors.length=0;
     summary.destinations.forEach((row,i)=>{
@@ -184,29 +296,30 @@ export function shiftForm(config, session, place, formatDay, journal, submit, re
       if (manual) {
         const name=el('input');name.value=row.destination.label || '';name.maxLength=100;
         name.placeholder='Nom de la boutique ou du lieu';
-        name.addEventListener('input',()=>{row.destination.label=name.value;change();});
+        name.addEventListener('input',()=>{row.destination.label=name.value;updateStoreBalance();change();});
         const category=select(scoped.length?categories.filter(c=>shopCategories.has(c.value)):categories);
         category.value=row.destination.category || '';
-        category.addEventListener('change',()=>{row.destination.category=category.value;change();});
+        category.addEventListener('change',()=>{row.destination.category=category.value;updateStoreBalance();change();});
         top.append(labelled('Nom',name),labelled('Catégorie',category));
         nodeFor.name=name;nodeFor.category=category;
       }
       const volumes=el('div','report-destination-volumes');
       const recommended=quantity('Recommandations',row.recommended,n=>{row.recommended=n;change();});
-      const accompanied=quantity('Accompagnements',row.accompanied,n=>{row.accompanied=n;change();});
+      const accompanied=quantity('Accompagnements',row.accompanied,n=>{row.accompanied=n;updateStoreBalance();change();});
       nodeFor.recommended=recommended.input;nodeFor.accompanied=accompanied.input;
       volumes.append(recommended.node,accompanied.node);
       const remove=button('Retirer',()=>{summary.destinations.splice(i,1);change();redraw();},'ghost');
       remove.setAttribute('aria-label','Retirer la destination '+(i+1));
       volumes.append(remove);outer.append(top,volumes);table.append(outer);editors.push(nodeFor);
     });
+    updateStoreBalance();
   }
   const add=button('Ajouter une destination',()=>{
     summary.destinations.push({destination:scoped.length?'':{label:'',category:''},recommended:'',accompanied:''});
     change();redraw();const last=editors[editors.length-1];(last.pick || last.name)?.focus();
   });
   redraw();
-  places.append(line('Indique combien de fois chaque lieu a été recommandé et combien de passagers y ont été accompagnés.'),table,add);
+  places.append(line('Une recommandation est un conseil donné. Pour un passager conduit sur place, renseigne « Accompagnements » dans la ligne de sa boutique d’arrivée.'),storeBalance,table,actions(add,fillStore));
   form.append(places);
 
   const qual=part('Observations de fin de shift');
@@ -230,12 +343,11 @@ export function shiftForm(config, session, place, formatDay, journal, submit, re
     event.preventDefault();
     if (sending || journal.conflicted) return;
     const output={};
+    const errors=updateActivity(true);
     for(const [key,input] of Object.entries(counts)){
-      if (input.validity?.badInput || !validCount(summary[key])) return fail('Renseigne les quatre totaux du shift avec des entiers positifs ou zéro.',input);
+      if (errors[key]) return fail(errors[key],input);
       output[key]=summary[key];
     }
-    if(output.qualified>output.approached) return fail('Les échanges qualifiés dépassent le nombre de passagers approchés.',counts.qualified);
-    if(output.accompanied>output.qualified) return fail('Les accompagnements dépassent le nombre d’échanges qualifiés.',counts.accompanied);
     output.needs=[];
     for(const [need,input] of needInputs){
       const n=numberOrZero(summary.needs.find(item=>item.need===need)?.quantity);
@@ -270,8 +382,10 @@ export function shiftForm(config, session, place, formatDay, journal, submit, re
       if(accompanied && !store) return fail('Les accompagnements sont réservés aux boutiques et points de restauration.',controls.accompanied);
       used.add(key);output.destinations.push({destination,recommended,accompanied});
     }
-    if(output.destinations.reduce((a,item)=>a+item.accompanied,0)!==output.accompanied)
-      return fail('Répartis tous les passagers accompagnés entre les boutiques d’arrivée.',editors[0]?.accompanied || add);
+    if(output.destinations.reduce((a,item)=>a+item.accompanied,0)!==output.accompanied) {
+      updateStoreBalance();
+      return fail(storeBalance.textContent,editors[0]?.accompanied || add);
+    }
     const {values,error:answerError,control}=questions.read();
     if(answerError) return fail(answerError,control);
     sending=true;form.inert=true;submitButton.disabled=true;
