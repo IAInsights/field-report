@@ -1,6 +1,6 @@
 import {api,session,logout,signInWithPassword,signInFromInput,consumeCallback,pendingEmail,authMessage} from './auth.js?v=20261130-password1';
 import {promoterListUrl,renderAdmin} from './admin.js?v=20261130-roster2';
-import {renderTerrain} from './terrain.js?v=20261130-roster1';
+import {renderTerrain} from './terrain.js?v=20261130-planning1';
 import {usesPlanningLocations} from './planning.js?v=20261130-terminals1';
 import {icon} from './icons.js';
 
@@ -136,7 +136,9 @@ async function render(){
       const rosterUrl=me.admin && promoterListUrl(report);
       if(rosterUrl){
         const link=node('a','btn secondary','Voir les promoteurs');link.href=rosterUrl;
-        terrain=node('div');area.append(link,terrain);
+        const controls=node('div','actions');
+        controls.append(link,btn('Tester en aperçu',()=>preview(report)));
+        terrain=node('div');area.append(controls,terrain);
       }
       await renderTerrain(terrain,{api,report,preview:false,onExit:()=>go(),ui});
     }

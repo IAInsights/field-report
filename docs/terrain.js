@@ -51,6 +51,28 @@ function section(title) {
 }
 
 function line(text) { return el('p', 'muted', text); }
+
+function showShiftPlanning(card, planning) {
+  const current = planning.days.find(item => item.day === planning.today);
+  const next = planning.days.find(item => item.day > planning.today && item.state === 'planned');
+  if (current?.state === 'awaiting_hours') {
+    card.append(el('h3', '', 'Affectation prévue aujourd’hui'));
+    if (current.locations.length) card.append(line(current.locations.join(' · ')));
+    card.append(line('Tes horaires détaillés ne sont pas encore disponibles dans GI. Tu pourras démarrer ton shift dès qu’ils apparaîtront.'));
+  } else {
+    card.append(line('Aucun créneau à démarrer aujourd’hui.'));
+  }
+  if (next) {
+    // GI sends a calendar day. Format it independently of the device's time zone.
+    const date = new Date(next.day + 'T00:00:00Z').toLocaleDateString('fr-FR', {
+      weekday:'long', day:'numeric', month:'long', year:'numeric', timeZone:'UTC'
+    });
+    card.append(el('h3', '', 'Prochaine affectation'), line([date, ...next.locations].join(' · ')));
+    if (!current) card.append(line('Tu pourras prendre ton poste le jour du shift, dès que ses horaires seront disponibles dans GI.'));
+  } else if (!current) {
+    card.append(line('Le planning GI ne contient aucune affectation à venir à ton nom pour cette campagne.'));
+  }
+}
 function availableDestinations(config, terminal) {
   return (config.destinations || []).filter(row => !terminal || !row.terminal || row.terminal === terminal);
 }
@@ -400,7 +422,7 @@ async function renderReport(root, {api, report, preview = false, onExit, ui = {}
   const identity = ui.storageKey || ui.userId || '';
   const personKey = promoter ? ':promoter:' + promoter.id : '';
   const cache = localJournal(!preview && identity ? 'field-reporting:v1:' + identity + ':' + report.slug + personKey : '');
-  let session = null, shifts = [], screen = 'main', pending = cache.get('pending');
+  let session = null, shifts = [], planning = null, screen = 'main', pending = cache.get('pending');
   let busy = false, loaded = false, complete = false;
   let comment = '';
   let draft = {};
@@ -418,7 +440,11 @@ async function renderReport(root, {api, report, preview = false, onExit, ui = {}
       if (effectiveConfig().mode === 'shift') {
         if (!session) {
           if (!preview) {
-            shifts = await api('shifts', {slug: report.slug});
+            const input = {slug:report.slug};
+            if (promoter && report.slug === 'extime-hospitality') input.with_planning = true;
+            const result = await api('shifts', input);
+            shifts = Array.isArray(result) ? result : result.available;
+            planning = result.planning || null;
           } else if (scheduledPlaces() && report.preview_locations?.length) {
             shifts = report.preview_locations.map(place => ({
               id: 'preview-' + place.id, label: 'Créneau de démonstration · ' + place.store,
@@ -502,7 +528,9 @@ async function renderReport(root, {api, report, preview = false, onExit, ui = {}
       card.append(line(report.preview_location_error ? 'Planning GI indisponible. Cet aperçu utilise un lieu fictif.' : 'Cet aperçu utilise un lieu fictif pour la démonstration.'));
     }
     if (!shifts.length) {
-      card.append(line('Aucun créneau GI disponible ' + (promoter ? 'pour ' + promoter.name : 'pour ton compte') + '. Vérifie ton affectation avec le responsable de l’opération.'), actions(button('Actualiser mes créneaux', load)));
+      if (planning) showShiftPlanning(card, planning);
+      else card.append(line('Aucun créneau GI disponible pour ton compte aujourd’hui.'));
+      card.append(actions(button('Actualiser mes créneaux', load)));
       return card;
     }
     const picker = select(shifts.map(s => ({value: s.id, label: shiftText(s)})), 'Sélectionner mon créneau');
