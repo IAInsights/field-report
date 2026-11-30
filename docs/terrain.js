@@ -52,23 +52,23 @@ function section(title) {
 
 function line(text) { return el('p', 'muted', text); }
 
+const frenchDay = new Intl.DateTimeFormat('fr-FR', {
+  weekday:'long', day:'numeric', month:'long', year:'numeric', timeZone:'UTC'
+});
+const formatDay = day => frenchDay.format(new Date(day + 'T00:00:00Z'));
+
 function showShiftPlanning(card, planning) {
   const current = planning.days.find(item => item.day === planning.today);
   const next = planning.days.find(item => item.day > planning.today && item.state === 'planned');
   if (current?.state === 'awaiting_hours') {
     card.append(el('h3', '', 'Affectation prévue aujourd’hui'));
     if (current.locations.length) card.append(line(current.locations.join(' · ')));
-    card.append(line('Tes horaires détaillés ne sont pas encore disponibles dans GI. Tu pourras démarrer ton shift dès qu’ils apparaîtront.'));
+    card.append(line('Tes horaires détaillés ne sont pas encore disponibles dans GI.'));
   } else {
-    card.append(line('Aucun créneau à démarrer aujourd’hui.'));
+    card.append(line('Aucun créneau à démarrer entre hier et demain.'));
   }
   if (next) {
-    // GI sends a calendar day. Format it independently of the device's time zone.
-    const date = new Date(next.day + 'T00:00:00Z').toLocaleDateString('fr-FR', {
-      weekday:'long', day:'numeric', month:'long', year:'numeric', timeZone:'UTC'
-    });
-    card.append(el('h3', '', 'Prochaine affectation'), line([date, ...next.locations].join(' · ')));
-    if (!current) card.append(line('Tu pourras prendre ton poste le jour du shift, dès que ses horaires seront disponibles dans GI.'));
+    card.append(el('h3', '', 'Prochaine affectation'), line([formatDay(next.day), ...next.locations].join(' · ')));
   } else if (!current) {
     card.append(line('Le planning GI ne contient aucune affectation à venir à ton nom pour cette campagne.'));
   }
@@ -295,7 +295,13 @@ function destinationPicker(config, terminal, onlyStores, onItems) {
   return {node: wrap, unfinished: () => !onlyStores && !!(picker?.value || rawLabel?.value.trim() || rawCategory?.value)};
 }
 
-function shiftText(shift) {
+function shiftText(shift, today) {
+  if (today && shift.day && shift.source) {
+    const when = shift.day < today ? 'Hier' : shift.day > today ? 'Demain' : 'Aujourd’hui';
+    const hours = [shift.start_datetime, shift.end_datetime].filter(Boolean).map(t => t.slice(0,5)).join('–');
+    return [when + ' · ' + formatDay(shift.day), hours, shift.terminal_label || shift.pos || shift.store_code, shift.role]
+      .filter(Boolean).join(' · ');
+  }
   if (shift.label) return shift.label;
   const raw = shift.start_datetime;
   const stamp = raw ? String(raw).replace('T',' ').slice(0, 16) : '';
@@ -428,6 +434,7 @@ async function renderReport(root, {api, report, preview = false, onExit, ui = {}
   let draft = {};
   const effectiveConfig = () => session?.config || report.config || {};
   const scheduledPlaces = () => usesPlanningLocations({...report, config: effectiveConfig()});
+  const isExtime = report.slug === 'extime-hospitality';
   const draftKey = () => session ? 'answers:' + session.id : 'survey:' + (report.published_version || report.version || 1);
   const saveDraft = () => cache.put(draftKey(), draft);
 
@@ -441,18 +448,29 @@ async function renderReport(root, {api, report, preview = false, onExit, ui = {}
         if (!session) {
           if (!preview) {
             const input = {slug:report.slug};
-            if (promoter && report.slug === 'extime-hospitality') input.with_planning = true;
+            if (isExtime) input.with_planning = true;
             const result = await api('shifts', input);
             shifts = Array.isArray(result) ? result : result.available;
             planning = result.planning || null;
           } else if (scheduledPlaces() && report.preview_locations?.length) {
             shifts = report.preview_locations.map(place => ({
               id: 'preview-' + place.id, label: 'Créneau de démonstration · ' + place.store,
-              terminal: planningLocationKey(effectiveConfig(), place, report.preview_locations), terminal_label: place.store
+              terminal: planningLocationKey(effectiveConfig(), place, report.preview_locations), terminal_label: place.store, gi_store_id:place.id
             }));
           } else {
             shifts = [{id: 'preview', label: 'Créneau de démonstration', ...(scheduledPlaces()
               ? {terminal:'preview',terminal_label:'Lieu de démonstration'} : {})}];
+          }
+          if (preview && isExtime && scheduledPlaces()) {
+            const today = new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+            planning = {today, days:[]};
+            const demoDay = (shift, offset) => {
+              const date = new Date(today + 'T00:00:00Z');
+              date.setUTCDate(date.getUTCDate() + offset);
+              return {...shift, day:date.toISOString().slice(0,10), source:'daily',
+                id:offset ? shift.id + ':' + offset : shift.id, requires_date_confirmation:offset !== 0};
+            };
+            shifts = [demoDay(shifts[0],-1), ...shifts.map(shift => demoDay(shift,0)), demoDay(shifts[shifts.length-1],1)];
           }
         }
       }
@@ -469,7 +487,7 @@ async function renderReport(root, {api, report, preview = false, onExit, ui = {}
   function previewResult(action, input) {
     if (action === 'start') {
       const shift = shifts.find(s => String(s.id) === String(input.shift_id));
-      return {id: crypto.randomUUID(), terminal: shift?.terminal || input.terminal, terminal_label: shift?.terminal_label,
+      return {id: crypto.randomUUID(), terminal: shift?.terminal || input.terminal, terminal_label: shift?.terminal_label, assignment_day:shift?.day,
         entries: [], config: report.config, started_at: new Date().toISOString()};
     }
     if (action === 'entry') return {id: input.request_id, metric_slug: input.metric_slug, payload: input.payload, created_at: new Date().toISOString()};
@@ -524,17 +542,20 @@ async function renderReport(root, {api, report, preview = false, onExit, ui = {}
     const card = section('Prendre mon poste');
     const terminals = effectiveConfig().terminals || [];
     const fromPlanning = scheduledPlaces();
+    if (isExtime) card.append(line('Choisis ton créneau d’hier, d’aujourd’hui ou de demain, selon la date à Paris. Le lieu est repris du planning GI.'));
     if (preview && fromPlanning && !report.preview_locations?.length) {
       card.append(line(report.preview_location_error ? 'Planning GI indisponible. Cet aperçu utilise un lieu fictif.' : 'Cet aperçu utilise un lieu fictif pour la démonstration.'));
     }
     if (!shifts.length) {
       if (planning) showShiftPlanning(card, planning);
-      else card.append(line('Aucun créneau GI disponible pour ton compte aujourd’hui.'));
+      else card.append(line(isExtime ? 'Aucun créneau GI disponible pour ton compte entre hier et demain.' : 'Aucun créneau GI disponible pour ton compte aujourd’hui.'));
       card.append(actions(button('Actualiser mes créneaux', load)));
       return card;
     }
-    const picker = select(shifts.map(s => ({value: s.id, label: shiftText(s)})), 'Sélectionner mon créneau');
-    let terminalInput;
+    const today = isExtime && planning?.today;
+    const picker = select(shifts.map(s => ({value: s.id, label: shiftText(s, today)})), 'Sélectionner mon créneau');
+    let terminalInput, dateCheck;
+    const needsConfirmation = shift => isExtime && (shift.requires_date_confirmation === true || (today && shift.day && shift.day !== today));
     const termArea = el('div', 'form-grid');
     const feedback = el('p', 'status');
     feedback.setAttribute('role', 'alert');
@@ -542,10 +563,22 @@ async function renderReport(root, {api, report, preview = false, onExit, ui = {}
       const chosen = shifts.find(s => String(s.id) === picker.value);
       termArea.replaceChildren();
       terminalInput = null;
+      dateCheck = null;
+      start.disabled = false;
       feedback.textContent = '';
       if (!chosen) return;
       if (fromPlanning) {
         termArea.append(el('strong', '', 'Lieu du planning GI'), line(chosen.terminal_label || 'Lieu GI à vérifier avec le responsable de la campagne.'));
+        if (chosen.source === 'daily') termArea.append(el('p','muted span-all','Affectation journalière · horaires non renseignés dans GI.'));
+        if (needsConfirmation(chosen) && chosen.terminal_label) {
+          dateCheck = el('input');
+          dateCheck.type = 'checkbox';
+          const confirm = el('label','choice span-all');
+          confirm.append(dateCheck, el('span','','Je confirme que cette saisie concerne le ' + formatDay(chosen.day) + ' à ' + chosen.terminal_label + '.'));
+          termArea.append(confirm);
+          start.disabled = true;
+          dateCheck.addEventListener('change', () => { start.disabled = !dateCheck.checked; });
+        }
         return;
       } else if (terminals.length) {
         terminalInput = select(terminals, 'Sélectionner le terminal');
@@ -557,21 +590,32 @@ async function renderReport(root, {api, report, preview = false, onExit, ui = {}
       }
       termArea.append(labelled('Terminal', terminalInput));
     }
-    picker.addEventListener('change', choose);
-    if (shifts.length === 1) picker.value = String(shifts[0].id);
-    choose();
-    card.append(labelled('Créneau planifié', picker), termArea, feedback, actions(button('Démarrer mon shift', () => {
+    const start = button('Démarrer mon shift', () => {
       if (!picker.value) { feedback.textContent = 'Sélectionne ton créneau GI.'; picker.focus(); return; }
       if (fromPlanning) {
         const chosen = shifts.find(s => String(s.id) === picker.value);
         if (!chosen?.terminal || !chosen.terminal_label) { feedback.textContent = 'Le lieu de ce créneau doit être rattaché à un point GI avant le démarrage.'; return; }
-        send('start', {slug: report.slug, shift_id: picker.value, request_id: crypto.randomUUID()});
+        const input = {slug:report.slug, shift_id:picker.value, request_id:crypto.randomUUID()};
+        if (needsConfirmation(chosen)) {
+          if (!dateCheck?.checked) { feedback.textContent = 'Confirme la date et le lieu du créneau.'; dateCheck?.focus(); return; }
+          input.confirmed_day = chosen.day;
+          input.confirmed_store_id = chosen.gi_store_id;
+        }
+        send('start', input);
         return;
       }
       const terminal = terminalInput?.value.trim();
       if (!terminal) { feedback.textContent = 'Renseigne le terminal du shift.'; terminalInput?.focus(); return; }
       send('start', {slug: report.slug, shift_id: picker.value, terminal, request_id: crypto.randomUUID()});
-    }, 'primary')));
+    }, 'primary');
+    const sameDay = today ? shifts.filter(s => s.day === today) : [];
+    if (shifts.length === 1) picker.value = String(shifts[0].id);
+    else if (sameDay.length === 1) picker.value = String(sameDay[0].id);
+    picker.addEventListener('change', choose);
+    choose();
+    const controls = actions(start);
+    if (isExtime && !preview) controls.append(button('Actualiser mes créneaux', load));
+    card.append(labelled('Créneau planifié', picker), termArea, feedback, controls);
     return card;
   }
 
@@ -606,8 +650,11 @@ async function renderReport(root, {api, report, preview = false, onExit, ui = {}
     const card = section('Suivi du shift');
     const counts = journal(session);
     const started = new Date(session.started_at);
-    const timing = Number.isNaN(started.getTime()) ? '' : ' · Début à ' + started.toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'});
+    const timing = Number.isNaN(started.getTime()) ? '' : session.assignment_day
+      ? ' · Saisie ouverte le ' + started.toLocaleString('fr-FR',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Paris'})
+      : ' · Début à ' + started.toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'});
     const terminalLabel = session.terminal_label || (effectiveConfig().terminals || []).find(t => t.value === session.terminal)?.label || session.terminal;
+    if (isExtime && session.assignment_day) card.append(line('Date du créneau · ' + formatDay(session.assignment_day)));
     card.append(line((scheduledPlaces() ? 'Lieu du planning GI · ' : 'Terminal · ') + terminalLabel + timing));
     const metrics = el('div', 'kpi-grid');
     for (const [key, label] of [['approached','Approchés'], ['qualified','Qualifiés'], ['accompanied','Accompagnés'], ['leaflets','Leaflets']]) {

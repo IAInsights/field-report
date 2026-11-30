@@ -1,6 +1,6 @@
 import {api,session,logout,signInWithPassword,signInFromInput,consumeCallback,pendingEmail,authMessage} from './auth.js?v=20261130-password1';
 import {promoterListUrl,renderAdmin} from './admin.js?v=20261130-roster2';
-import {renderTerrain} from './terrain.js?v=20261130-planning1';
+import {renderTerrain} from './terrain.js?v=20261130-daily1';
 import {usesPlanningLocations} from './planning.js?v=20261130-terminals1';
 import {icon} from './icons.js';
 
