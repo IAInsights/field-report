@@ -1,3 +1,5 @@
+import {usesPlanningLocations, planningLocationKey} from './planning.js?v=20261130-terminals1';
+
 // Administration des rapports. L'API vérifie les droits indépendamment de l'interface.
 const fieldTypes = {
   text: 'Texte court', textarea: 'Texte long', number: 'Nombre', counter: 'Compteur',
@@ -187,7 +189,7 @@ function findError(report) {
     if(optionsError(cfg.terminals||[])) return 'Les terminaux doivent avoir chacun un code unique et un libellé.';
     if(optionsError(cfg.needs||[])) return 'Les motifs doivent avoir chacun un code unique et un libellé.';
     if(optionsError(cfg.destinations||[])) return 'Les destinations doivent avoir chacune un code unique et un libellé.';
-    for(const d of cfg.destinations||[]) if(d.terminal && !cfg.terminals?.some(t=>t.value===d.terminal)) return 'Vérifie le terminal de la destination « '+d.label+' ».';
+    for(const d of cfg.destinations||[]) if(d.terminal && !usesPlanningLocations(report) && !cfg.terminals?.some(t=>t.value===d.terminal)) return 'Vérifie le terminal de la destination « '+d.label+' ».';
     if((cfg.campaign_ids||[]).some(n=>!Number.isSafeInteger(n)||n<1)) return 'Utilise des identifiants de campagne GI entiers et positifs.';
   }
   return '';
@@ -236,6 +238,8 @@ function editor(root,ctx,original) {
   let expanded=cfg.fields.length?-1:0, slugAuto=!model.id && !model.slug, dirty=false, busy=false;
   const publicationStatus=()=>!model.id?'Nouveau brouillon':!isPublished(model)?'Brouillon enregistré':model.rev>model.published_rev?'Modifications enregistrées à publier':'Version publiée à jour';
   let error='', conflict=false, openCatalogue=false;
+  let locationCampaigns='', locationStatus='empty', locationRows=[], locationError='';
+  let locationTimer, locationSequence=0;
   const back=()=>!dirty || window.confirm('Quitter l’éditeur et abandonner les modifications non enregistrées ?');
   function note(text,isError=false) {
     error=isError?text:'';
@@ -259,19 +263,78 @@ function editor(root,ctx,original) {
       ${iconButton('up','Monter la question','arrow-up',i?'':'disabled')}${iconButton('down','Descendre la question','arrow-down',i===cfg.fields.length-1?'disabled':'')}
       ${iconButton('remove-field','Supprimer la question','trash-2')}</div></div>${expanded===i?fieldBody(f,cfg.fields,i):''}</article>`).join('');
   }
+  function locationOptions(selected) {
+    const terminals=cfg.terminals||[];
+    if(!usesPlanningLocations(model))return option('','Tous les terminaux',selected)+
+      terminals.map(t=>option(t.value,t.label,selected)).join('');
+    const places=locationRows.map(loc=>({value:planningLocationKey(cfg,loc,locationRows),label:loc.store}));
+    if(selected&&!places.some(p=>p.value===selected)){
+      const prior=terminals.find(t=>t.value===selected);
+      places.push({value:selected,label:prior?.label||'Lieu précédemment sélectionné ('+selected+')'});
+    }
+    return option('','Tous les lieux',selected)+places.map(p=>option(p.value,p.label,selected)).join('');
+  }
+  function paintLocations() {
+    const target=root.querySelector('[data-planning-locations]');
+    if(!target)return;
+    const status={
+      empty:'Renseigne les identifiants des campagnes GI pour voir leurs lieux.',
+      invalid:'Vérifie les identifiants des campagnes GI.',
+      loading:'Chargement des lieux du planning GI…',
+      loaded:locationRows.length?'':'Aucun lieu dans le planning GI pour les campagnes sélectionnées.',
+      error:'Liste des lieux indisponible. '+locationError
+    };
+    target.querySelector('[data-location-status]').textContent=status[locationStatus];
+    const list=target.querySelector('ul');
+    list.hidden=locationRows.length===0;
+    list.innerHTML=locationRows.map(loc=>`<li><span>${esc(loc.store)}</span><small>ID GI ${esc(loc.id)}${loc.visible===false?' · Masqué dans GI':''}</small></li>`).join('');
+    target.querySelector('[data-action=refresh-locations]').disabled=['empty','invalid','loading'].includes(locationStatus);
+    for(const row of root.querySelectorAll('[data-destination]')){
+      const d=cfg.destinations[Number(row.dataset.destination)];
+      row.querySelector('[data-dprop=terminal]').innerHTML=locationOptions(d.terminal);
+    }
+  }
+  function fetchLocations({refresh=false,delay=0}={}) {
+    if(!usesPlanningLocations(model)||!openCatalogue)return;
+    const ids=cfg.campaign_ids||[], key=ids.join(',');
+    if(!refresh && key===locationCampaigns){paintLocations();return;}
+    clearTimeout(locationTimer);
+    const sequence=++locationSequence;
+    locationCampaigns=key;locationRows=[];
+    locationStatus=!ids.length?'empty':ids.every(id=>Number.isSafeInteger(id)&&id>0)?'loading':'invalid';
+    paintLocations();
+    if(locationStatus!=='loading')return;
+    locationTimer=setTimeout(async()=>{
+      if(sequence!==locationSequence||!ctx.active())return;
+      try {
+        const rows=await api('campaign_locations',{campaign_ids:ids.slice()});
+        if(sequence!==locationSequence||!ctx.active())return;
+        locationRows=rows;locationStatus='loaded';
+      }catch(err){
+        if(sequence!==locationSequence||!ctx.active())return;
+        locationError=msg(err);locationStatus='error';
+      }
+      paintLocations();
+    },delay);
+  }
   function catalogueMarkup() {
     const terminals=cfg.terminals||[],dest=cfg.destinations||[];
     return `<details class="admin-panel" data-catalogue ${openCatalogue?'open':''}><summary>Paramètres terrain et planning GI</summary>
       <div class="form-grid">
       ${field('Identifiants des campagnes GI',textInput('data-setting="campaign_ids"',(cfg.campaign_ids||[]).join(', '),'placeholder="Ex. 125, 130"')+'<small>Sépare les identifiants par une virgule.</small>','span-all')}
-      ${field('Terminaux',`<textarea data-setting="terminals" rows="3" placeholder="code | Libellé">${esc(optionLines(terminals))}</textarea><small>Une ligne par terminal.</small>`,'span-all')}
+      ${usesPlanningLocations(model)?`<section class="span-all planning-locations" data-planning-locations>
+        <div class="section-head"><h3>Lieux du planning GI</h3>${action('refresh-locations','Actualiser les lieux')}</div>
+        <p class="muted">Les lieux proviennent des créneaux de ces campagnes. L’ambassadeur voit le lieu de son créneau.</p>
+        <p class="muted planning-status" data-location-status role="status" aria-live="polite"></p>
+        <ul class="planning-location-list" aria-label="Lieux des campagnes sélectionnées" hidden></ul>
+      </section>`:field('Terminaux',`<textarea data-setting="terminals" rows="3" placeholder="code | Libellé">${esc(optionLines(terminals))}</textarea><small>Une ligne par terminal.</small>`,'span-all')}
       ${field('Motifs de demande',`<textarea data-setting="needs" rows="3" placeholder="code | Libellé">${esc(optionLines(cfg.needs))}</textarea><small>Une ligne par motif.</small>`,'span-all')}
       </div><div class="section-head"><h3>Destinations</h3>${action('add-destination','Ajouter une destination')}</div>
       <div class="destination-list">${dest.map((d,i)=>`<div class="field-row" data-destination="${i}"><div class="field-body"><div class="form-grid">
        ${field('Libellé',textInput('data-dprop="label"',d.label))}
        ${field('Code',textInput('data-dprop="value"',d.value))}
        ${field('Catégorie',`<select data-dprop="category">${opts(Object.hasOwn(categories,d.category)?categories:{...categories,[d.category||'other']:d.category||'Autre'},d.category)}</select>`)}
-       ${field('Terminal',`<select data-dprop="terminal">${option('','Tous les terminaux',d.terminal)}${terminals.map(t=>option(t.value,t.label,d.terminal)).join('')}</select>`)}
+       ${field(usesPlanningLocations(model)?'Lieu du planning GI':'Terminal',`<select data-dprop="terminal">${locationOptions(d.terminal)}</select>`)}
       </div><div class="section-head"><label class="check-label"><input type="checkbox" data-dprop="isStore" ${checked(d.isStore)}> Accompagnement en boutique possible</label>
       ${iconButton('remove-destination','Supprimer la destination','trash-2')}</div></div></div>`).join('')||'<p class="muted">Aucune destination configurée.</p>'}</div></details>`;
   }
@@ -298,12 +361,22 @@ function editor(root,ctx,original) {
       ${model.id?`<section class="admin-panel"><h2>Équipe terrain</h2>${withIcon('access','Gérer les accès','users','secondary')}</section>`:''}
       </aside></div>`;
     paintIcons(root,ui);
-    root.querySelector('[data-catalogue]')?.addEventListener('toggle',e=>{openCatalogue=e.currentTarget.open;});
+    const catalogue=root.querySelector('[data-catalogue]');
+    catalogue?.addEventListener('toggle',()=>{
+      if(!catalogue.isConnected)return;
+      openCatalogue=catalogue.open;
+      if(openCatalogue)fetchLocations();
+    });
+    if(catalogue && openCatalogue)fetchLocations();
   }
   function collect(target,change) {
     const modelKey=target.dataset.model,setting=target.dataset.setting,dProp=target.dataset.dprop;
     if(modelKey){
-      if(modelKey==='mode'){ cfg.mode=target.value; setDirty(); if(change)render(); return; }
+      if(modelKey==='mode'){
+        cfg.mode=target.value;
+        if(cfg.mode==='shift' && original?.config.mode!=='shift')cfg.terminal_source='gi_schedule';
+        setDirty();if(change)render();return;
+      }
       model[modelKey]=target.value;
       if(modelKey==='title' && slugAuto) {
         model.slug=slugify(target.value).slice(0,80).replace(/-+$/,'');
@@ -315,6 +388,7 @@ function editor(root,ctx,original) {
     if(setting){
       if(setting==='campaign_ids'){
         cfg.campaign_ids=[...new Set(target.value.split(/[,;\s]+/).filter(Boolean).map(s=>/^\d+$/.test(s)?Number(s):NaN))];
+        fetchLocations({delay:300});
       } else cfg[setting]=parseLines(target.value);
       setDirty(); 
       if(setting==='terminals' && change) {
@@ -390,6 +464,7 @@ function editor(root,ctx,original) {
       if(back())onNavigate(key==='back'?'reports':'access',key==='access'?model.id:undefined);
       return;
     }
+    if(key==='refresh-locations'){fetchLocations({refresh:true});return;}
     if(key==='expand'){ expanded=expanded===idx?-1:idx; render();return;}
     if(key==='add-field'){
       cfg.fields.push(newField(cfg.fields));expanded=cfg.fields.length-1;setDirty();render();
@@ -420,7 +495,10 @@ function editor(root,ctx,original) {
     }
     if(key==='preview'){
       const issue=findError(model); if(issue) return note(issue,true);
-      return preview(copy(model));
+      const sample=copy(model);
+      if(usesPlanningLocations(model) && locationStatus==='loaded' && locationCampaigns===(cfg.campaign_ids||[]).join(','))
+        sample.preview_locations=copy(locationRows);
+      return preview(sample);
     }
     if(key==='copy')return copyLink(model);
     if(key==='reload'){

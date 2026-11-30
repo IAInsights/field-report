@@ -1,6 +1,7 @@
 import {api,session,logout,signInWithPassword,signInFromInput,consumeCallback,pendingEmail,authMessage} from './auth.js?v=20261130-password1';
-import {renderAdmin} from './admin.js';
-import {renderTerrain} from './terrain.js';
+import {renderAdmin} from './admin.js?v=20261130-terminals1';
+import {renderTerrain} from './terrain.js?v=20261130-terminals1';
+import {usesPlanningLocations} from './planning.js?v=20261130-terminals1';
 import {icon} from './icons.js';
 
 const main=document.getElementById('main'), nav=document.getElementById('nav');
@@ -93,6 +94,17 @@ async function preview(report){
   const d=node('dialog','preview-dialog');d.setAttribute('aria-label','Aperçu du rapport');document.body.append(d);
   d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();
   const container=node('div','preview-shell');d.append(container);
+  if(usesPlanningLocations(report) && report.config.campaign_ids?.length && !Array.isArray(report.preview_locations)){
+    const status=node('p','waiting','Chargement des lieux du planning GI…');container.append(status);
+    try {
+      const locations=await api('campaign_locations',{campaign_ids:report.config.campaign_ids});
+      report={...report,preview_locations:locations};
+    } catch {
+      report={...report,preview_locations:[],preview_location_error:true};
+    }
+    if(!d.open)return;
+    status.remove();
+  }
   await renderTerrain(container,{report,preview:true,ui,api:()=>Promise.reject(Error('Aperçu uniquement.')),onExit:()=>d.close()});
 }
 function errorPanel(root,e){root.replaceChildren();const p=node('section','admin-panel');p.append(node('h2','','Impossible d’ouvrir cette page'),node('p','notice error',e.message),btn('Réessayer',()=>render()),btn('Mes rapports',()=>go(),'btn ghost'));root.append(p);}

@@ -1,3 +1,5 @@
+import {usesPlanningLocations, planningLocationKey} from './planning.js?v=20261130-terminals1';
+
 const categories = [
   {value: 'duty_free', label: 'Duty Free'}, {value: 'fashion', label: 'Mode'},
   {value: 'relay', label: 'Relay'}, {value: 'food_beverage', label: 'Restauration'},
@@ -337,6 +339,7 @@ export async function renderTerrain(root, {api, report, preview = false, onExit,
   let comment = '';
   let draft = {};
   const effectiveConfig = () => session?.config || report.config || {};
+  const scheduledPlaces = () => usesPlanningLocations({...report, config: effectiveConfig()});
   const draftKey = () => session ? 'answers:' + session.id : 'survey:' + (report.published_version || report.version || 1);
   const saveDraft = () => cache.put(draftKey(), draft);
 
@@ -346,7 +349,19 @@ export async function renderTerrain(root, {api, report, preview = false, onExit,
     try {
       if (!preview) session = await api('resume', {slug: report.slug});
       if (effectiveConfig().mode === 'shift') {
-        if (!session) shifts = preview ? [{id: 'preview', label: 'Créneau de démonstration'}] : await api('shifts', {slug: report.slug});
+        if (!session) {
+          if (!preview) {
+            shifts = await api('shifts', {slug: report.slug});
+          } else if (scheduledPlaces() && report.preview_locations?.length) {
+            shifts = report.preview_locations.map(place => ({
+              id: 'preview-' + place.id, label: 'Créneau de démonstration · ' + place.store,
+              terminal: planningLocationKey(effectiveConfig(), place, report.preview_locations), terminal_label: place.store
+            }));
+          } else {
+            shifts = [{id: 'preview', label: 'Créneau de démonstration', ...(scheduledPlaces()
+              ? {terminal:'preview',terminal_label:'Lieu de démonstration'} : {})}];
+          }
+        }
       }
       loaded = true;
       draft = cache.get(draftKey()) || {};
@@ -359,7 +374,11 @@ export async function renderTerrain(root, {api, report, preview = false, onExit,
   }
 
   function previewResult(action, input) {
-    if (action === 'start') return {id: crypto.randomUUID(), terminal: input.terminal, entries: [], config: report.config, started_at: new Date().toISOString()};
+    if (action === 'start') {
+      const shift = shifts.find(s => String(s.id) === String(input.shift_id));
+      return {id: crypto.randomUUID(), terminal: shift?.terminal || input.terminal, terminal_label: shift?.terminal_label,
+        entries: [], config: report.config, started_at: new Date().toISOString()};
+    }
     if (action === 'entry') return {id: input.request_id, metric_slug: input.metric_slug, payload: input.payload, created_at: new Date().toISOString()};
     return {id: session?.id || input.request_id, status: 'closed'};
   }
@@ -410,6 +429,11 @@ export async function renderTerrain(root, {api, report, preview = false, onExit,
 
   function startCard() {
     const card = section('Prendre mon poste');
+    const terminals = effectiveConfig().terminals || [];
+    const fromPlanning = scheduledPlaces();
+    if (preview && fromPlanning && !report.preview_locations?.length) {
+      card.append(line(report.preview_location_error ? 'Planning GI indisponible. Cet aperçu utilise un lieu fictif.' : 'Cet aperçu utilise un lieu fictif pour la démonstration.'));
+    }
     if (!shifts.length) {
       card.append(line('Aucun créneau GI disponible pour ton compte. Vérifie ton affectation avec le responsable de l’opération.'), actions(button('Actualiser mes créneaux', load)));
       return card;
@@ -422,11 +446,17 @@ export async function renderTerrain(root, {api, report, preview = false, onExit,
     function choose() {
       const chosen = shifts.find(s => String(s.id) === picker.value);
       termArea.replaceChildren();
+      terminalInput = null;
+      feedback.textContent = '';
       if (!chosen) return;
-      if (chosen.terminal) {
+      if (fromPlanning) {
+        termArea.append(el('strong', '', 'Lieu du planning GI'), line(chosen.terminal_label || 'Lieu GI à vérifier avec le responsable de la campagne.'));
+        return;
+      } else if (terminals.length) {
+        terminalInput = select(terminals, 'Sélectionner le terminal');
+        if (terminals.some(t => t.value === chosen.terminal)) terminalInput.value = chosen.terminal;
+      } else if (chosen.terminal) {
         terminalInput = el('input'); terminalInput.readOnly = true; terminalInput.value = chosen.terminal;
-      } else if (effectiveConfig().terminals?.length) {
-        terminalInput = select(effectiveConfig().terminals, 'Sélectionner le terminal');
       } else {
         terminalInput = el('input'); terminalInput.placeholder = 'Saisir le terminal du shift'; terminalInput.maxLength = 80;
       }
@@ -437,6 +467,12 @@ export async function renderTerrain(root, {api, report, preview = false, onExit,
     choose();
     card.append(labelled('Créneau planifié', picker), termArea, feedback, actions(button('Démarrer mon shift', () => {
       if (!picker.value) { feedback.textContent = 'Sélectionne ton créneau GI.'; picker.focus(); return; }
+      if (fromPlanning) {
+        const chosen = shifts.find(s => String(s.id) === picker.value);
+        if (!chosen?.terminal || !chosen.terminal_label) { feedback.textContent = 'Le lieu de ce créneau doit être rattaché à un point GI avant le démarrage.'; return; }
+        send('start', {slug: report.slug, shift_id: picker.value, request_id: crypto.randomUUID()});
+        return;
+      }
       const terminal = terminalInput?.value.trim();
       if (!terminal) { feedback.textContent = 'Renseigne le terminal du shift.'; terminalInput?.focus(); return; }
       send('start', {slug: report.slug, shift_id: picker.value, terminal, request_id: crypto.randomUUID()});
@@ -476,7 +512,8 @@ export async function renderTerrain(root, {api, report, preview = false, onExit,
     const counts = journal(session);
     const started = new Date(session.started_at);
     const timing = Number.isNaN(started.getTime()) ? '' : ' · Début à ' + started.toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'});
-    card.append(line('Terminal ' + session.terminal + timing));
+    const terminalLabel = session.terminal_label || (effectiveConfig().terminals || []).find(t => t.value === session.terminal)?.label || session.terminal;
+    card.append(line((scheduledPlaces() ? 'Lieu du planning GI · ' : 'Terminal · ') + terminalLabel + timing));
     const metrics = el('div', 'kpi-grid');
     for (const [key, label] of [['approached','Approchés'], ['qualified','Qualifiés'], ['accompanied','Accompagnés'], ['leaflets','Leaflets']]) {
       const tile = el('div', 'kpi');
