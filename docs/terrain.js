@@ -317,23 +317,89 @@ function localJournal(key) {
   return {get, put};
 }
 
-/** Render a published report or a fully local admin preview. */
-export async function renderTerrain(root, {api, report, preview = false, onExit, ui = {}}) {
-  const host = el('div', 'terrain');
+function reportHeader(report, preview, onExit) {
   const header = el('header', 'terrain-header');
   const heading = el('div');
   const title = report.title || report.name || report.slug;
   heading.append(el('small', 'eyebrow', preview ? 'Aperçu du rapport' : 'Espace ambassadeur'), el('h1', '', title));
   header.append(heading);
   if (onExit) header.append(button(preview ? 'Quitter l’aperçu' : 'Retour', onExit));
+  return header;
+}
+
+/** Render a published report or a fully local admin preview. */
+export async function renderTerrain(root, context) {
+  const {report, preview, api, onExit} = context;
+  if (!(preview ? Array.isArray(report.preview_promoters) : report.select_promoter === true)) {
+    return renderReport(root, context);
+  }
+  const host = el('div', 'terrain');
+  const card = section('Choisir mon nom');
+  const content = el('div', 'terrain-content');
+  content.append(card);
+  host.append(reportHeader(report, preview, onExit), content);
+  root.replaceChildren(host);
+  const status = line('Chargement des ambassadeurs du planning GI…');
+  status.setAttribute('role', 'status');
+  card.append(status);
+  const chooseAgain = () => renderTerrain(root, context);
+  try {
+    let roster = preview ? report.preview_promoters : await api('campaign_promoters', {slug:report.slug});
+    if (!root.contains(host)) return;
+    if (preview) {
+      status.textContent = report.preview_promoter_error
+        ? 'La liste du planning est indisponible. Cet aperçu utilise un ambassadeur et des créneaux fictifs.'
+        : 'Dans cet aperçu, les créneaux sont fictifs.';
+      if (!roster.length) roster = [{id:0, name:'Ambassadeur de démonstration'}];
+    } else if (!roster.length) {
+      status.textContent = 'Aucun ambassadeur affecté au planning de cette campagne.';
+      card.append(actions(button('Actualiser la liste', chooseAgain)));
+      return;
+    } else {
+      status.textContent = 'Sélectionne ton nom pour retrouver tes créneaux et saisir ton activité.';
+    }
+    const names = new Map();
+    for (const person of roster) names.set(person.name, (names.get(person.name) || 0) + 1);
+    const picker = select(roster.map(person => ({value:person.id, label:names.get(person.name) > 1
+      ? person.name + ' · GI ' + person.id : person.name})), 'Sélectionner mon nom');
+    const next = button('Voir mes créneaux', () => {
+      if (!root.contains(host)) return;
+      const person = roster.find(p => String(p.id) === picker.value);
+      if (!person) return;
+      // Every action, including retries, is bound to this selection for the life of this form.
+      const personApi = (action, input) => api(action, {...input, promoter_id:person.id});
+      return renderReport(root, {...context, api:personApi}, person, chooseAgain);
+    }, 'primary');
+    next.disabled = true;
+    picker.addEventListener('change', () => { next.disabled = !picker.value; });
+    card.append(labelled('Ambassadeur', picker), actions(next));
+  } catch (err) {
+    if (!root.contains(host)) return;
+    status.textContent = err.message || 'La liste des ambassadeurs est indisponible.';
+    card.append(actions(button('Réessayer le chargement', chooseAgain)));
+  }
+}
+
+async function renderReport(root, {api, report, preview = false, onExit, ui = {}}, promoter, chooseAgain) {
+  const host = el('div', 'terrain');
+  const header = reportHeader(report, preview, onExit);
+  let switchPerson;
+  if (promoter) {
+    const name = el('strong', '', promoter.name);
+    switchPerson = button('Changer d’ambassadeur', chooseAgain);
+    host.append(header, actions(name, switchPerson));
+  } else {
+    host.append(header);
+  }
   const message = el('p', 'status');
   message.setAttribute('role', 'status');
   const body = el('div', 'terrain-content');
-  host.append(header, message, body);
+  host.append(message, body);
   root.replaceChildren(host);
   const live = () => root.contains(host);
   const identity = ui.storageKey || ui.userId || '';
-  const cache = localJournal(!preview && identity ? 'field-reporting:v1:' + identity + ':' + report.slug : '');
+  const personKey = promoter ? ':promoter:' + promoter.id : '';
+  const cache = localJournal(!preview && identity ? 'field-reporting:v1:' + identity + ':' + report.slug + personKey : '');
   let session = null, shifts = [], screen = 'main', pending = cache.get('pending');
   let busy = false, loaded = false, complete = false;
   let comment = '';
@@ -348,6 +414,7 @@ export async function renderTerrain(root, {api, report, preview = false, onExit,
     body.replaceChildren(line('Chargement du rapport…'));
     try {
       if (!preview) session = await api('resume', {slug: report.slug});
+      if (!live()) return;
       if (effectiveConfig().mode === 'shift') {
         if (!session) {
           if (!preview) {
@@ -421,7 +488,7 @@ export async function renderTerrain(root, {api, report, preview = false, onExit,
   }
 
   function send(action, input) {
-    if (busy || pending) return;
+    if (busy || pending || !live()) return;
     pending = {action, input};
     cache.put('pending', pending);
     replay();
@@ -435,7 +502,7 @@ export async function renderTerrain(root, {api, report, preview = false, onExit,
       card.append(line(report.preview_location_error ? 'Planning GI indisponible. Cet aperçu utilise un lieu fictif.' : 'Cet aperçu utilise un lieu fictif pour la démonstration.'));
     }
     if (!shifts.length) {
-      card.append(line('Aucun créneau GI disponible pour ton compte. Vérifie ton affectation avec le responsable de l’opération.'), actions(button('Actualiser mes créneaux', load)));
+      card.append(line('Aucun créneau GI disponible ' + (promoter ? 'pour ' + promoter.name : 'pour ton compte') + '. Vérifie ton affectation avec le responsable de l’opération.'), actions(button('Actualiser mes créneaux', load)));
       return card;
     }
     const picker = select(shifts.map(s => ({value: s.id, label: shiftText(s)})), 'Sélectionner mon créneau');
@@ -544,6 +611,7 @@ export async function renderTerrain(root, {api, report, preview = false, onExit,
 
   function paint() {
     if (!live()) return;
+    if (switchPerson) switchPerson.disabled = busy;
     message.textContent = comment;
     message.hidden = !comment;
     if (pending) {

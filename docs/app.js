@@ -1,6 +1,6 @@
 import {api,session,logout,signInWithPassword,signInFromInput,consumeCallback,pendingEmail,authMessage} from './auth.js?v=20261130-password1';
-import {renderAdmin} from './admin.js?v=20261130-terminals1';
-import {renderTerrain} from './terrain.js?v=20261130-terminals1';
+import {renderAdmin} from './admin.js?v=20261130-roster1';
+import {renderTerrain} from './terrain.js?v=20261130-roster1';
 import {usesPlanningLocations} from './planning.js?v=20261130-terminals1';
 import {icon} from './icons.js';
 
@@ -94,14 +94,21 @@ async function preview(report){
   const d=node('dialog','preview-dialog');d.setAttribute('aria-label','Aperçu du rapport');document.body.append(d);
   d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();
   const container=node('div','preview-shell');d.append(container);
-  if(usesPlanningLocations(report) && report.config.campaign_ids?.length && !Array.isArray(report.preview_locations)){
-    const status=node('p','waiting','Chargement des lieux du planning GI…');container.append(status);
-    try {
-      const locations=await api('campaign_locations',{campaign_ids:report.config.campaign_ids});
-      report={...report,preview_locations:locations};
-    } catch {
-      report={...report,preview_locations:[],preview_location_error:true};
-    }
+  if(usesPlanningLocations(report)){
+    report={...report};
+    const ids=report.config.campaign_ids||[];
+    const requests=[];
+    const loadList=(action,key,errorKey)=>{
+      if(Array.isArray(report[key]))return;
+      if(!ids.length){report[key]=[];return;}
+      requests.push(api(action,{campaign_ids:ids}).then(rows=>{report[key]=rows;}).catch(()=>{
+        report[key]=[];report[errorKey]=true;
+      }));
+    };
+    loadList('campaign_locations','preview_locations','preview_location_error');
+    if(report.slug==='extime-hospitality')loadList('campaign_promoters','preview_promoters','preview_promoter_error');
+    const status=node('p','waiting','Chargement du planning GI…');container.append(status);
+    await Promise.all(requests);
     if(!d.open)return;
     status.remove();
   }

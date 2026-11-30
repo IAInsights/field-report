@@ -239,6 +239,7 @@ function editor(root,ctx,original) {
   const publicationStatus=()=>!model.id?'Nouveau brouillon':!isPublished(model)?'Brouillon enregistré':model.rev>model.published_rev?'Modifications enregistrées à publier':'Version publiée à jour';
   let error='', conflict=false, openCatalogue=false;
   let locationCampaigns='', locationStatus='empty', locationRows=[], locationError='';
+  let promoterRows=[], promoterStatus='empty', promoterError='';
   let locationTimer, locationSequence=0;
   const back=()=>!dirty || window.confirm('Quitter l’éditeur et abandonner les modifications non enregistrées ?');
   function note(text,isError=false) {
@@ -294,18 +295,44 @@ function editor(root,ctx,original) {
       row.querySelector('[data-dprop=terminal]').innerHTML=locationOptions(d.terminal);
     }
   }
+  function paintPromoters() {
+    const target=root.querySelector('[data-planning-promoters]');
+    if(!target)return;
+    const status={
+      empty:'Renseigne une campagne GI pour afficher son équipe.',
+      invalid:'Vérifie les identifiants des campagnes GI.',
+      loading:'Chargement des ambassadeurs du planning GI…',
+      loaded:promoterRows.length ? promoterRows.length+' ambassadeur'+(promoterRows.length>1?'s':'')+' dans le planning.' : 'Aucun ambassadeur affecté dans le planning de ces campagnes.',
+      error:'Liste des ambassadeurs indisponible. '+promoterError
+    };
+    target.querySelector('[data-promoter-status]').textContent=status[promoterStatus];
+    const list=target.querySelector('ul');
+    list.hidden=!promoterRows.length;
+    list.innerHTML=promoterRows.map(p=>`<li><span>${esc(p.name)}</span><small>ID GI ${esc(p.id)}</small></li>`).join('');
+    target.querySelector('[data-action=refresh-promoters]').disabled=['empty','invalid','loading'].includes(promoterStatus);
+  }
   function fetchLocations({refresh=false,delay=0}={}) {
     if(!usesPlanningLocations(model)||!openCatalogue)return;
     const ids=cfg.campaign_ids||[], key=ids.join(',');
-    if(!refresh && key===locationCampaigns){paintLocations();return;}
+    if(!refresh && key===locationCampaigns){paintLocations();paintPromoters();return;}
     clearTimeout(locationTimer);
     const sequence=++locationSequence;
     locationCampaigns=key;locationRows=[];
     locationStatus=!ids.length?'empty':ids.every(id=>Number.isSafeInteger(id)&&id>0)?'loading':'invalid';
-    paintLocations();
+    promoterRows=[];promoterStatus=locationStatus;
+    paintLocations();paintPromoters();
     if(locationStatus!=='loading')return;
     locationTimer=setTimeout(async()=>{
       if(sequence!==locationSequence||!ctx.active())return;
+      if(model.slug==='extime-hospitality') {
+        api('campaign_promoters',{campaign_ids:ids.slice()}).then(rows=>{
+          if(sequence!==locationSequence||!ctx.active())return;
+          promoterRows=rows;promoterStatus='loaded';paintPromoters();
+        }).catch(err=>{
+          if(sequence!==locationSequence||!ctx.active())return;
+          promoterError=msg(err);promoterStatus='error';paintPromoters();
+        });
+      }
       try {
         const rows=await api('campaign_locations',{campaign_ids:ids.slice()});
         if(sequence!==locationSequence||!ctx.active())return;
@@ -328,6 +355,12 @@ function editor(root,ctx,original) {
         <p class="muted planning-status" data-location-status role="status" aria-live="polite"></p>
         <ul class="planning-location-list" aria-label="Lieux des campagnes sélectionnées" hidden></ul>
       </section>`:field('Terminaux',`<textarea data-setting="terminals" rows="3" placeholder="code | Libellé">${esc(optionLines(terminals))}</textarea><small>Une ligne par terminal.</small>`,'span-all')}
+      ${model.slug==='extime-hospitality'?`<section class="span-all planning-locations" data-planning-promoters>
+        <div class="section-head"><h3>Ambassadeurs du planning GI</h3>${action('refresh-promoters','Actualiser les ambassadeurs')}</div>
+        <p class="muted">Avec le compte partagé, chaque ambassadeur sélectionne son nom avant d’ouvrir son créneau.</p>
+        <p class="muted planning-status" data-promoter-status role="status" aria-live="polite"></p>
+        <ul class="planning-location-list" aria-label="Ambassadeurs des campagnes sélectionnées" hidden></ul>
+      </section>`:''}
       ${field('Motifs de demande',`<textarea data-setting="needs" rows="3" placeholder="code | Libellé">${esc(optionLines(cfg.needs))}</textarea><small>Une ligne par motif.</small>`,'span-all')}
       </div><div class="section-head"><h3>Destinations</h3>${action('add-destination','Ajouter une destination')}</div>
       <div class="destination-list">${dest.map((d,i)=>`<div class="field-row" data-destination="${i}"><div class="field-body"><div class="form-grid">
@@ -464,7 +497,7 @@ function editor(root,ctx,original) {
       if(back())onNavigate(key==='back'?'reports':'access',key==='access'?model.id:undefined);
       return;
     }
-    if(key==='refresh-locations'){fetchLocations({refresh:true});return;}
+    if(key==='refresh-locations'||key==='refresh-promoters'){fetchLocations({refresh:true});return;}
     if(key==='expand'){ expanded=expanded===idx?-1:idx; render();return;}
     if(key==='add-field'){
       cfg.fields.push(newField(cfg.fields));expanded=cfg.fields.length-1;setDirty();render();
@@ -498,6 +531,8 @@ function editor(root,ctx,original) {
       const sample=copy(model);
       if(usesPlanningLocations(model) && locationStatus==='loaded' && locationCampaigns===(cfg.campaign_ids||[]).join(','))
         sample.preview_locations=copy(locationRows);
+      if(model.slug==='extime-hospitality' && promoterStatus==='loaded' && locationCampaigns===(cfg.campaign_ids||[]).join(','))
+        sample.preview_promoters=copy(promoterRows);
       return preview(sample);
     }
     if(key==='copy')return copyLink(model);
