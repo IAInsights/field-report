@@ -30,6 +30,14 @@ const checked = value => value ? 'checked' : '';
 const byId = (rows, id) => rows.find(row => String(row.id) === String(id));
 const isPublished = report => Number(report.published_version) > 0;
 const modeText = report => report.config?.mode === 'shift' ? 'Suivi de shift' : 'Questionnaire';
+export function promoterListUrl(report) {
+  return report.id && report.slug === 'extime-hospitality' && report.config?.mode === 'shift'
+    ? '?view=editor&id=' + encodeURIComponent(report.id) + '#promoteurs' : '';
+}
+const promoterLink = report => {
+  const url = promoterListUrl(report);
+  return url ? `<a class="btn secondary" href="${esc(url)}">Voir les promoteurs</a>` : '';
+};
 const msg = err => err?.message || 'La demande a échoué. Réessaie dans quelques instants.';
 const action = (name, label, cls = 'secondary', extra = '') =>
   `<button type="button" class="btn ${cls}" data-action="${name}" ${extra}>${esc(label)}</button>`;
@@ -108,7 +116,7 @@ function gallery(root, ctx, reports) {
       </div><div class="card-body"><div class="card-heading"><span class="card-type">${modeText(r)}</span>${statePill(r)}</div>
       <h3><button type="button" class="card-title" data-action="edit">${esc(r.title)}</button></h3><p class="slug-label">/${esc(r.slug)}</p>
       <div class="card-meta">${r.config?.fields?.length || 0} question${r.config?.fields?.length===1?'':'s'}${version>0?' · Version '+version:''}</div>
-      <div class="card-actions">${action('edit','Modifier','secondary')}${iconButton('show','Aperçu du formulaire','eye')}
+      <div class="card-actions">${action('edit','Modifier','secondary')}${promoterLink(r)}${iconButton('show','Aperçu du formulaire','eye')}
       ${iconButton('access','Gérer les accès','users')}${iconButton('duplicate','Dupliquer le rapport','copy')}
       ${isPublished(r)?iconButton('share','Copier le lien terrain','link'):''}</div></div></article>`;
     }).join('') || empty(reports.length?'Aucun résultat':'Ton premier rapport',reports.length?'Modifie la recherche ou le filtre.':'Crée un rapport pour commencer la collecte.');
@@ -237,7 +245,8 @@ function editor(root,ctx,original) {
   cfg.fields ||= [];
   let expanded=cfg.fields.length?-1:0, slugAuto=!model.id && !model.slug, dirty=false, busy=false;
   const publicationStatus=()=>!model.id?'Nouveau brouillon':!isPublished(model)?'Brouillon enregistré':model.rev>model.published_rev?'Modifications enregistrées à publier':'Version publiée à jour';
-  let error='', conflict=false, openCatalogue=false;
+  const linkedToPromoters=ctx.section==='promoteurs' && Boolean(promoterListUrl(model));
+  let error='', conflict=false, openCatalogue=linkedToPromoters;
   let locationCampaigns='', locationStatus='empty', locationRows=[], locationError='';
   let promoterRows=[], promoterStatus='empty', promoterError='';
   let locationTimer, locationSequence=0;
@@ -356,7 +365,7 @@ function editor(root,ctx,original) {
         <ul class="planning-location-list" aria-label="Lieux des campagnes sélectionnées" hidden></ul>
       </section>`:field('Terminaux',`<textarea data-setting="terminals" rows="3" placeholder="code | Libellé">${esc(optionLines(terminals))}</textarea><small>Une ligne par terminal.</small>`,'span-all')}
       ${model.slug==='extime-hospitality'?`<section class="span-all planning-locations" data-planning-promoters>
-        <div class="section-head"><h3>Ambassadeurs du planning GI</h3>${action('refresh-promoters','Actualiser les ambassadeurs')}</div>
+        <div class="section-head"><h3 id="promoteurs" tabindex="-1">Ambassadeurs du planning GI</h3>${action('refresh-promoters','Actualiser les ambassadeurs')}</div>
         <p class="muted">Avec le compte partagé, chaque ambassadeur sélectionne son nom avant d’ouvrir son créneau.</p>
         <p class="muted planning-status" data-promoter-status role="status" aria-live="polite"></p>
         <ul class="planning-location-list" aria-label="Ambassadeurs des campagnes sélectionnées" hidden></ul>
@@ -391,7 +400,7 @@ function editor(root,ctx,original) {
       <p data-draft-status class="muted">${dirty?'Modifications à enregistrer':publicationStatus()}</p>
       ${withIcon('publish',isPublished(model)?'Publier une version':'Publier le rapport','upload','primary')}
       ${isPublished(model)?withIcon('copy','Copier le lien','link','secondary'):''}</section>
-      ${model.id?`<section class="admin-panel"><h2>Équipe terrain</h2>${withIcon('access','Gérer les accès','users','secondary')}</section>`:''}
+      ${model.id?`<section class="admin-panel"><h2>Équipe terrain</h2>${promoterListUrl(model)?action('open-promoters','Voir les promoteurs'):''}${withIcon('access','Gérer les accès','users','secondary')}</section>`:''}
       </aside></div>`;
     paintIcons(root,ui);
     const catalogue=root.querySelector('[data-catalogue]');
@@ -401,6 +410,17 @@ function editor(root,ctx,original) {
       if(openCatalogue)fetchLocations();
     });
     if(catalogue && openCatalogue)fetchLocations();
+  }
+  function showPromoters() {
+    const heading=root.querySelector('[id=promoteurs]');
+    if(!heading)return false;
+    const catalogue=root.querySelector('[data-catalogue]');
+    openCatalogue=true;
+    catalogue.open=true;
+    fetchLocations();
+    heading.focus({preventScroll:true});
+    heading.scrollIntoView?.({block:'start'});
+    return true;
   }
   function collect(target,change) {
     const modelKey=target.dataset.model,setting=target.dataset.setting,dProp=target.dataset.dprop;
@@ -497,6 +517,7 @@ function editor(root,ctx,original) {
       if(back())onNavigate(key==='back'?'reports':'access',key==='access'?model.id:undefined);
       return;
     }
+    if(key==='open-promoters'){showPromoters();return;}
     if(key==='refresh-locations'||key==='refresh-promoters'){fetchLocations({refresh:true});return;}
     if(key==='expand'){ expanded=expanded===idx?-1:idx; render();return;}
     if(key==='add-field'){
@@ -565,6 +586,7 @@ function editor(root,ctx,original) {
     }finally{busy=false;root.inert=previousInert;root.removeAttribute('aria-busy');}
   };
   render();
+  return linkedToPromoters && showPromoters();
 }
 async function access(root,ctx,report) {
   const {api,ui,onNavigate} = ctx;
@@ -696,7 +718,7 @@ async function access(root,ctx,report) {
   function render() {
     clearSearch();
     root.innerHTML=`<header class="admin-intro"><div><button type="button" data-action="back" class="btn ghost back-link">${ic('arrow-left')} Mes rapports</button>
-    <h1>Accès au rapport</h1><p>${esc(report.title)}</p></div>${action('editor','Modifier le rapport')}</header>
+    <h1>Accès au rapport</h1><p>${esc(report.title)}</p></div><div class="actions">${promoterLink(report)}${action('editor','Modifier le rapport')}</div></header>
     <section class="admin-panel"><h2>${editing?'Modifier un accès':'Autoriser un ambassadeur'}</h2>
     <form class="access-form"><div class="form-grid">${accountFields()}
     ${field('Identifiant promoteur GI (facultatif)',numInput('name="promoter_id"',editing?.promoter_id,'min="1" step="1" placeholder="Identifiant GI"'))}</div>

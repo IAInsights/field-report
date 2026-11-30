@@ -1,5 +1,5 @@
 import {api,session,logout,signInWithPassword,signInFromInput,consumeCallback,pendingEmail,authMessage} from './auth.js?v=20261130-password1';
-import {renderAdmin} from './admin.js?v=20261130-roster1';
+import {promoterListUrl,renderAdmin} from './admin.js?v=20261130-roster2';
 import {renderTerrain} from './terrain.js?v=20261130-roster1';
 import {usesPlanningLocations} from './planning.js?v=20261130-terminals1';
 import {icon} from './icons.js';
@@ -125,14 +125,25 @@ async function render(){
   const ix=++renderIndex;drawNav();const area=node('div','workspace');main.replaceChildren(area);
   if(!session()){me=null;login(area);return;}
   area.append(node('p','waiting','Ouverture de l’espace…'));
+  let focusedSection=false;
   try {
     me=await api('me');if(ix!==renderIndex)return;drawNav();
     const url=new URL(location.href), slug=url.searchParams.get('report');const view=url.searchParams.get('view')||'reports', id=url.searchParams.get('id');
-    if(slug){const report=await api('report',{slug});if(ix!==renderIndex)return;area.replaceChildren();document.title=report.title+' · Field Report';await renderTerrain(area,{api,report,preview:false,onExit:()=>go(),ui});}
-    else if(me.admin){document.title='Mes rapports · Field Report';await renderAdmin(area,{api,view,id,ui,onNavigate:go,preview,openAccess:r=>go('access',r.id),copyLink});}
+    if(slug){
+      const report=await api('report',{slug});if(ix!==renderIndex)return;
+      area.replaceChildren();document.title=report.title+' · Field Report';
+      let terrain=area;
+      const rosterUrl=me.admin && promoterListUrl(report);
+      if(rosterUrl){
+        const link=node('a','btn secondary','Voir les promoteurs');link.href=rosterUrl;
+        terrain=node('div');area.append(link,terrain);
+      }
+      await renderTerrain(terrain,{api,report,preview:false,onExit:()=>go(),ui});
+    }
+    else if(me.admin){document.title='Mes rapports · Field Report';focusedSection=await renderAdmin(area,{api,view,id,section:url.hash.slice(1),ui,onNavigate:go,preview,openAccess:r=>go('access',r.id),copyLink});}
     else{document.title='Mes rapports · Field Report';await memberReports(area);}
   }catch(e){if(ix===renderIndex)errorPanel(area,e);}
-  if(ix===renderIndex)window.scrollTo(0,0);
+  if(ix===renderIndex&&!focusedSection)window.scrollTo(0,0);
 }
 window.addEventListener('popstate',()=>render());
 window.addEventListener('field:signout',()=>{me=null;void render();});
