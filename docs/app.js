@@ -41,9 +41,9 @@ function login(container,initialError=''){
     form.onsubmit=async e=>{e.preventDefault();if(busy||!form.reportValidity()) return;busy=true;b.disabled=true;email=input.value.trim();try{await sendLink(email);sent();}catch(ex){errorMessage(ex);}finally{busy=false;b.disabled=false;}};
   }
   function sent(){
-    inner.replaceChildren();inner.append(node('h2','','Consultez votre e-mail'),node('p','intro-copy','Si votre adresse est autorisée, un message a été envoyé à '+email+'. Ouvrez le lien reçu pour continuer.'));
-    const details=node('details','login-help');details.append(node('summary','','Utiliser un lien ou un code ici'));
-    const form=node('form');form.append(node('p','muted','Si le lien ouvre une autre page, demandez un nouvel e-mail puis copiez son lien ici avant de l’ouvrir.'));
+    inner.replaceChildren();inner.append(node('h2','','Consultez votre e-mail'),node('p','intro-copy','Si votre adresse est autorisée, un message a été envoyé à '+email+'. Revenez dans cet onglet avec le lien ou le code reçu pour ouvrir votre espace.'));
+    const details=node('details','login-help');details.open=true;details.append(node('summary','','Utiliser mon lien ou mon code'));
+    const form=node('form');form.append(node('p','muted','Dans l’e-mail, copiez le lien de connexion sans l’ouvrir, puis collez-le ici. Si votre message contient un code, vous pouvez aussi le saisir.'));
     const l=node('label','field','Lien ou code de connexion');const input=node('input');input.required=true;input.type='password';input.autocomplete='off';input.spellcheck=false;l.append(input);const valid=node('button','btn primary full','Se connecter');valid.type='submit';form.append(l,valid);details.append(form);
     const err=node('p','notice error');err.hidden=true;err.setAttribute('role','alert');
     form.onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;valid.disabled=true;try{await signInFromInput(input.value,email);input.value='';await render();}catch(ex){errorMessage(ex);}finally{busy=false;valid.disabled=false;}};

@@ -56,6 +56,10 @@ export async function signInFromInput(value, email) {
   if (/^[0-9]{6,10}$/.test(token)) body={email,token,type:'email'};
   else {
     let url; try {url=new URL(token);}catch{throw Error('Colle le lien de connexion complet de ton e-mail, ou saisis le code reçu.');}
+    // Outlook can wrap the original link in a Microsoft Safe Links URL.
+    if (url.protocol==='https:' && /(^|\.)safelinks\.protection\.outlook\.com$/.test(url.hostname)) {
+      try { url=new URL(url.searchParams.get('url')); } catch { throw Error('Le lien Outlook est incomplet. Copie le lien complet depuis ton e-mail.'); }
+    }
     if(url.origin!==SUPABASE_URL || url.pathname!=='/auth/v1/verify')throw Error('Utilise le lien de connexion Supabase figurant dans ton e-mail.');
     const hash=url.searchParams.get('token_hash')||url.searchParams.get('token');
     if(!hash || hash.length>1024 || !/^[a-z0-9_=-]+$/i.test(hash))throw Error('Le lien est incomplet. Copie le lien original depuis ton e-mail.');
