@@ -454,18 +454,140 @@ function editor(root,ctx,original) {
   render();
 }
 async function access(root,ctx,report) {
-  const {api,ui,onNavigate}=ctx;
-  let people=await api('access',{id:report.id});
-  if(!ctx.active())return;
-  let editing=null, pending=false;
+  const {api,ui,onNavigate} = ctx;
+  let people = await api('access', {id:report.id});
+  if (!ctx.active()) return;
+  let editing = null;
+  let pending = false;
+  let searchSequence = 0;
+  let searchTimer;
+  let selectedAccount = null;
+
+  const normalizeEmail = email => String(email || '').trim().toLowerCase();
+  const alreadyAuthorized = account => people.some(person =>
+    person.user_id ? person.user_id === account.user_id :
+      person.eligible !== false && normalizeEmail(person.email) === normalizeEmail(account.email)
+  );
+
+  function clearSearch() {
+    clearTimeout(searchTimer);
+    searchSequence++;
+    selectedAccount = null;
+  }
+
+  function accountFields() {
+    if (editing) {
+      return field('Compte autorisé', textInput('name="account"',editing.email,'readonly'));
+    }
+    return `<div class="account-picker">
+      <div class="account-results" data-results>
+        ${field('Compte à autoriser','<select name="account_result" aria-describedby="account-search-status" disabled><option value="">Chargement des comptes…</option></select>')}
+      </div>
+      ${field('Filtrer par e-mail (facultatif)','<input type="search" name="account_search" maxlength="254" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="email" placeholder="Rechercher un compte…" aria-describedby="account-search-status">')}
+      <p class="account-search-status muted" id="account-search-status" role="status" aria-live="polite">Chargement des comptes existants…</p>
+      </div>`;
+  }
+
+  function bindSearch(form) {
+    const search = form.querySelector('[name=account_search]');
+    const select = form.querySelector('[name=account_result]');
+    const status = form.querySelector('[role=status]');
+    const promoter = form.querySelector('[name=promoter_id]');
+    const submit = form.querySelector('[type=submit]');
+    let candidates = [];
+
+    function prepareQuery(query) {
+      clearSearch();
+      candidates = [];
+      select.disabled = true;
+      select.innerHTML = '<option value="">Sélectionner un compte…</option>';
+      submit.disabled = true;
+      promoter.value = '';
+      root.querySelector('[data-error]').hidden = true;
+      status.textContent = query ? 'Recherche en cours…' : 'Chargement des comptes existants…';
+      return searchSequence;
+    }
+
+    async function showMatches(query,sequence) {
+      if (sequence !== searchSequence || !ctx.active()) return;
+      try {
+        const found = await api('search_accounts', {id:report.id, query});
+        if (sequence !== searchSequence || !ctx.active()) return;
+        candidates = found.filter(account => account.user_id && account.email);
+        if (!candidates.length) {
+          status.textContent = query
+            ? 'Aucun compte existant ne correspond à cette recherche.'
+            : 'Aucun compte actif et confirmé disponible.';
+          return;
+        }
+        select.innerHTML = '<option value="">Sélectionner un compte…</option>' +
+          candidates.map((account,index) => {
+            const allowed = alreadyAuthorized(account);
+            return `<option value="${index}" ${allowed?'disabled':''}>${esc(account.email)}${allowed?' — déjà autorisé':''}</option>`;
+          }).join('');
+        select.disabled = candidates.every(alreadyAuthorized);
+        if (candidates.length>=20) {
+          status.textContent = 'Les 20 premiers résultats sont affichés. Précise le filtre pour retrouver un autre compte.';
+        } else if (select.disabled) {
+          status.textContent = 'Les comptes affichés ont déjà accès à ce rapport.';
+        } else {
+          status.textContent = 'Sélectionne le compte à autoriser dans la liste.';
+        }
+      } catch (err) {
+        if (sequence !== searchSequence || !ctx.active()) return;
+        status.textContent = 'Liste des comptes indisponible. ' + msg(err);
+      }
+    }
+
+    search.addEventListener('input', () => {
+      const query = search.value.trim();
+      const sequence = prepareQuery(query);
+      if (query.length===1) {
+        status.textContent = 'Saisis un deuxième caractère pour filtrer, ou efface la recherche pour voir la liste.';
+        return;
+      }
+      if (!query) {
+        showMatches('',sequence);
+        return;
+      }
+      searchTimer = setTimeout(()=>showMatches(query,sequence),275);
+    });
+    select.addEventListener('change', () => {
+      const account = select.value === '' ? null : candidates[Number(select.value)];
+      selectedAccount = account && !alreadyAuthorized(account) ? account : null;
+      const suggested = selectedAccount?.promoter_id;
+      promoter.value = suggested != null && Number.isSafeInteger(Number(suggested)) && Number(suggested)>0
+        ? String(suggested) : '';
+      submit.disabled = !selectedAccount;
+    });
+    search.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== 'ArrowDown') return;
+      event.preventDefault();
+      if (!select.disabled) select.focus();
+    });
+    showMatches('',prepareQuery(''));
+  }
+
+  async function editingAccountId() {
+    if (editing.user_id) return editing.user_id;
+    const accounts = await api('search_accounts', {id:report.id,query:editing.email});
+    const exact = accounts.filter(account =>
+      account.user_id && normalizeEmail(account.email) === normalizeEmail(editing.email)
+    );
+    if (exact.length !== 1) {
+      throw new Error('Le compte correspondant à cet accès est introuvable. Tu peux retirer cet accès depuis la liste.');
+    }
+    return exact[0].user_id;
+  }
+
   function render() {
+    clearSearch();
     root.innerHTML=`<header class="admin-intro"><div><button type="button" data-action="back" class="btn ghost back-link">${ic('arrow-left')} Mes rapports</button>
     <h1>Accès au rapport</h1><p>${esc(report.title)}</p></div>${action('editor','Modifier le rapport')}</header>
     <section class="admin-panel"><h2>${editing?'Modifier un accès':'Autoriser un ambassadeur'}</h2>
-    <form class="access-form"><div class="form-grid">
-    ${field('E-mail du compte',`<input type="email" name="email" autocomplete="off" required value="${esc(editing?.email)}" placeholder="prenom.nom@entreprise.com" ${editing?'readonly':''}>`)}
+    <form class="access-form"><div class="form-grid">${accountFields()}
     ${field('Identifiant promoteur GI (facultatif)',numInput('name="promoter_id"',editing?.promoter_id,'min="1" step="1" placeholder="Identifiant GI"'))}</div>
-    <div class="actions"><button class="btn primary" type="submit">${editing?'Enregistrer':'Accorder l’accès'}</button>
+    <div class="actions"><button class="btn primary" type="submit" ${editing?'':'disabled'}>${editing?'Enregistrer':'Accorder l’accès'}</button>
     ${editing?action('cancel','Annuler','secondary'):''}</div></form><p data-error class="notice error" role="alert" hidden></p></section>
     <section class="admin-panel"><div class="section-head"><h2>Comptes autorisés</h2><span class="field-count">${people.length}</span></div>
     ${people.length?`<div class="table-wrap"><table><thead><tr><th scope="col">Compte</th><th scope="col">Promoteur GI</th><th scope="col">Actions</th></tr></thead><tbody>
@@ -473,40 +595,83 @@ async function access(root,ctx,report) {
     ${iconButton('edit-person','Modifier l’accès de '+p.email,'pencil')}${iconButton('remove-person','Retirer l’accès de '+p.email,'trash-2')}</div></td></tr>`).join('')}
     </tbody></table></div>`:empty('Aucun compte autorisé','Ajoute le compte qui doit accéder à ce rapport.')}</section>`;
     paintIcons(root,ui);
-    root.querySelector('form').addEventListener('submit',async e=>{
-      e.preventDefault(); if(pending)return;
-      if(!e.target.reportValidity())return;
-      const val=new FormData(e.target);
-      const email=String(val.get('email')).trim().toLowerCase(), raw=String(val.get('promoter_id')||'').trim();
-      if(raw && !Number.isSafeInteger(Number(raw)))return showError('Vérifie l’identifiant promoteur GI.');
-      if(!editing&&people.some(p=>p.email.toLowerCase()===email))return showError('Ce compte a déjà accès au rapport.');
-      await mutation({id:report.id,email,promoter_id:raw?Number(raw):null},editing?'Accès modifié.':'Accès accordé.');
+    const form = root.querySelector('form');
+    if (!editing) bindSearch(form);
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (pending || !form.reportValidity()) return;
+      const account = editing || selectedAccount;
+      if (!account || (!editing && alreadyAuthorized(account))) {
+        return showError('Sélectionne un compte disponible dans les résultats.');
+      }
+      const raw = form.querySelector('[name=promoter_id]').value.trim();
+      if (raw && (!Number.isSafeInteger(Number(raw)) || Number(raw)<1)) {
+        return showError('Vérifie l’identifiant promoteur GI.');
+      }
+      await mutation(async () => ({
+        id:report.id, user_id:editing ? await editingAccountId() : account.user_id,
+        email:normalizeEmail(account.email), promoter_id:raw ? Number(raw) : null
+      }), editing ? 'Accès modifié.' : 'Accès accordé.');
     });
   }
+
   function showError(message) {
-    const el=root.querySelector('[data-error]'); if(el){el.textContent=message;el.hidden=false;}
+    const error = root.querySelector('[data-error]');
+    if (error) {
+      error.textContent = message;
+      error.hidden = false;
+    }
   }
-  async function mutation(payload,success) {
-    pending=true;root.setAttribute('aria-busy','true');
-    const btns=Array.from(root.querySelectorAll('button'));btns.forEach(b=>{b.disabled=true;});
-    try{
-      const updated=await api('set_access',payload);
-      if(!ctx.active())return;
-      people=updated;editing=null;ui.toast(success);render();
-    }catch(err){ if(ctx.active())showError(msg(err)); }
-    finally{pending=false;if(ctx.active())root.removeAttribute('aria-busy');btns.forEach(b=>{b.disabled=false;});}
+
+  async function mutation(getPayload,success) {
+    pending = true;
+    root.setAttribute('aria-busy','true');
+    const controls = Array.from(root.querySelectorAll('button,input,select')).map(element => [element,element.disabled]);
+    for (const [element] of controls) element.disabled = true;
+    try {
+      const payload = await getPayload();
+      if (!ctx.active()) return;
+      const updated = await api('set_access',payload);
+      if (!ctx.active()) return;
+      people = updated;
+      editing = null;
+      ui.toast(success);
+      render();
+    } catch (err) {
+      if (ctx.active()) showError(msg(err));
+    } finally {
+      pending = false;
+      if (ctx.active()) root.removeAttribute('aria-busy');
+      for (const [element,disabled] of controls) element.disabled = disabled;
+    }
   }
-  root.onclick=async e=>{
-    const btn=e.target.closest('[data-action]');
-    if(!btn||pending)return;
-    const key=btn.dataset.action;
-    if(key==='back'||key==='editor')return onNavigate(key==='back'?'reports':'editor',key==='editor'?report.id:undefined);
-    if(key==='cancel'){editing=null;render();return;}
-    const p=people[Number(btn.closest('[data-person]')?.dataset.person)];
-    if(!p)return;
-    if(key==='edit-person'){editing=p;render();root.querySelector('[name=promoter_id]').focus();}
-    if(key==='remove-person'&&window.confirm('Retirer à '+p.email+' l’accès à ce rapport ?')){
-      await mutation({id:report.id,email:p.email,remove:true},'Accès retiré.');
+
+  root.onclick = async event => {
+    const btn = event.target.closest('[data-action]');
+    if (!btn || pending) return;
+    const key = btn.dataset.action;
+    if (key==='back' || key==='editor') {
+      clearSearch();
+      return onNavigate(key==='back'?'reports':'editor', key==='editor'?report.id:undefined);
+    }
+    if (key==='cancel') {
+      editing=null;
+      render();
+      root.querySelector('[name=account_search]').focus();
+      return;
+    }
+    const person = people[Number(btn.closest('[data-person]')?.dataset.person)];
+    if (!person) return;
+    if (key==='edit-person') {
+      editing=person;
+      render();
+      root.querySelector('[name=promoter_id]').focus();
+    }
+    if (key==='remove-person' && window.confirm('Retirer à '+person.email+' l’accès à ce rapport ?')) {
+      await mutation(async()=>({
+        id:report.id,email:person.email,remove:true,
+        ...(person.user_id ? {user_id:person.user_id} : {})
+      }),'Accès retiré.');
     }
   };
   render();

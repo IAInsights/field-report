@@ -34,14 +34,14 @@ function login(container,initialError=''){
   let email='',busy=false;
   function errorMessage(e){const s=inner.querySelector('[role=alert]');s.hidden=false;s.textContent=(e?.status===403||e?.status===401)?'Le lien a expiré ou a déjà été utilisé. Demande un nouveau lien.':e?.message||String(e);}
   function start(err=''){
-    inner.innerHTML=`<h2>Connexion</h2><p class="intro-copy">Utilisez votre adresse professionnelle pour recevoir un lien de connexion.</p><form><label class="field"><span>Adresse e-mail</span><input type="email" autocomplete="email" inputmode="email" placeholder="nom@entreprise.com" required></label><p class="notice error" role="alert" hidden></p><button class="btn primary full" type="submit">Recevoir mon lien</button></form>`;
+    inner.innerHTML=`<h2>Connexion</h2><p class="intro-copy">Saisissez l’adresse e-mail de votre compte Supabase existant pour recevoir un lien de connexion.</p><form><label class="field"><span>Adresse e-mail</span><input type="email" autocomplete="email" inputmode="email" placeholder="nom@entreprise.com" required></label><p class="notice error" role="alert" hidden></p><button class="btn primary full" type="submit">Recevoir mon lien</button></form>`;
     const form=inner.querySelector('form'),input=form.querySelector('input'),b=form.querySelector('button');input.value=email;b.prepend(icon('mail',18));
     if(slug){const context=node('p','link-context','Rapport demandé · '+slug);inner.prepend(context);}
     if(err)errorMessage(err);
     form.onsubmit=async e=>{e.preventDefault();if(busy||!form.reportValidity()) return;busy=true;b.disabled=true;email=input.value.trim();try{await sendLink(email);sent();}catch(ex){errorMessage(ex);}finally{busy=false;b.disabled=false;}};
   }
   function sent(){
-    inner.replaceChildren();inner.append(node('h2','','Consultez votre e-mail'),node('p','intro-copy','Si votre adresse est autorisée, un message a été envoyé à '+email+'. Revenez dans cet onglet avec le lien ou le code reçu pour ouvrir votre espace.'));
+    inner.replaceChildren();inner.append(node('h2','','Consultez votre e-mail'),node('p','intro-copy','Si un compte actif correspond à cette adresse, vous recevrez un message à '+email+'. Revenez dans cet onglet avec le lien ou le code reçu pour ouvrir votre espace.'));
     const details=node('details','login-help');details.open=true;details.append(node('summary','','Utiliser mon lien ou mon code'));
     const form=node('form');form.append(node('p','muted','Dans l’e-mail, copiez le lien de connexion sans l’ouvrir, puis collez-le ici. Si votre message contient un code, vous pouvez aussi le saisir.'));
     const l=node('label','field','Lien ou code de connexion');const input=node('input');input.required=true;input.type='password';input.autocomplete='off';input.spellcheck=false;l.append(input);const valid=node('button','btn primary full','Se connecter');valid.type='submit';form.append(l,valid);details.append(form);
