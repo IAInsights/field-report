@@ -1,56 +1,9 @@
 import {usesPlanningLocations, planningLocationKey} from './planning.js?v=20261130-terminals1';
 
-const categories = [
-  {value: 'duty_free', label: 'Duty Free'}, {value: 'fashion', label: 'Mode'},
-  {value: 'relay', label: 'Relay'}, {value: 'food_beverage', label: 'Restauration'},
-  {value: 'retail', label: 'Autre commerce'}, {value: 'lounge', label: 'Lounge'},
-  {value: 'service', label: 'Service'}
-];
-const shopCategories = new Set(['duty_free', 'fashion', 'relay', 'food_beverage', 'retail']);
-const outcomeLabels = {approach: 'Approche seule', qualified: 'Échange qualifié', accompanied: 'Accompagnement en boutique'};
-const numberTypes = new Set(['number', 'quantity', 'counter']);
-const fieldTypes = new Set(['text', 'textarea', 'radio', 'multiselect', 'select', 'boolean', 'store', ...numberTypes]);
+import {el, button, actions, select, labelled, section, line, availableDestinations, categories, shopCategories, feedbackFields} from './field-controls.js?v=20261130-report1';
+import {shiftForm, shiftDraft} from './shift-report.js?v=20261130-report1';
 
-function el(tag, cls, content) {
-  const node = document.createElement(tag);
-  if (cls) node.className = cls;
-  if (content !== undefined) node.textContent = content;
-  return node;
-}
-
-function button(label, handler, variant = 'secondary') {
-  const control = el('button', 'btn btn-' + variant, label);
-  control.type = 'button';
-  control.addEventListener('click', handler);
-  return control;
-}
-
-function actions(...controls) {
-  const line = el('div', 'actions');
-  line.append(...controls);
-  return line;
-}
-
-function select(options, placeholder = 'Sélectionner…') {
-  const control = el('select');
-  control.add(new Option(placeholder, ''));
-  for (const option of options || []) control.add(new Option(option.label, String(option.value)));
-  return control;
-}
-
-function labelled(title, control) {
-  const label = el('label', 'field');
-  label.append(el('span', 'field-label', title), control);
-  return label;
-}
-
-function section(title) {
-  const card = el('section', 'panel');
-  card.append(el('h2', '', title));
-  return card;
-}
-
-function line(text) { return el('p', 'muted', text); }
+const outcomeLabels = {approach:'Approche seule', qualified:'Échange qualifié', accompanied:'Accompagnement en boutique'};
 
 const frenchDay = new Intl.DateTimeFormat('fr-FR', {
   weekday:'long', day:'numeric', month:'long', year:'numeric', timeZone:'UTC'
@@ -73,144 +26,13 @@ function showShiftPlanning(card, planning) {
     card.append(line('Le planning GI ne contient aucune affectation à venir à ton nom pour cette campagne.'));
   }
 }
-function availableDestinations(config, terminal) {
-  return (config.destinations || []).filter(row => !terminal || !row.terminal || row.terminal === terminal);
-}
-
-function visibleAnswers(fields, draft) {
-  const values = Object.create(null);
-  const shown = new Set();
-  for (const field of fields) {
-    if (field.visibleWhen) {
-      const {field: parent, equals} = field.visibleWhen;
-      const value = values[parent];
-      if (value === undefined || !(Array.isArray(value) ? value.includes(equals) : value === equals)) continue;
-    }
-    shown.add(field.key);
-    const value = draft[field.key];
-    if (value != null && value !== '' && !(Array.isArray(value) && !value.length)) values[field.key] = value;
-  }
-  return {values, shown};
-}
-
-function fieldOptions(field, config, terminal) {
-  if (field.type === 'boolean') return [{value: 'true', label: 'Oui'}, {value: 'false', label: 'Non'}];
-  if (field.type === 'store' && !field.options?.length) {
-    return availableDestinations(config, terminal).filter(item => item.isStore);
-  }
-  return field.options || [];
-}
-
-function fieldControl(field, config, terminal, draft, onChange) {
-  const group = el('fieldset', 'field question');
-  const legend = el('legend', 'field-label', field.label);
-  group.append(legend);
-  if (!field.required) legend.append(el('span', 'muted', ' (facultatif)'));
-  if (field.maxChoices) group.append(line(field.maxChoices + ' choix maximum.'));
-  const set = value => { draft[field.key] = value; onChange(); };
-  const value = draft[field.key];
-  const options = fieldOptions(field, config, terminal);
-  const type = field.type;
-  if (!fieldTypes.has(type)) {
-    group.append(line('Ce champ nécessite une mise à jour du formulaire.'));
-    return group;
-  }
-  if (['radio', 'multiselect', 'boolean'].includes(type)) {
-    const choices = el('div', 'option-grid');
-    const name = crypto.randomUUID();
-    const checks = [];
-    const multiple = type === 'multiselect';
-    function syncLimit() {
-      const total = checks.filter(input => input.checked).length;
-      for (const input of checks) input.disabled = multiple && !!field.maxChoices && total >= field.maxChoices && !input.checked;
-    }
-    for (const item of options) {
-      const opt = el('label', 'choice');
-      const input = el('input');
-      input.type = multiple ? 'checkbox' : 'radio';
-      input.name = name;
-      input.value = String(item.value);
-      input.checked = multiple ? (Array.isArray(value) && value.includes(item.value)) : value != null && String(value) === input.value;
-      input.addEventListener('change', () => {
-        const answer = multiple ? checks.filter(check => check.checked).map(check => check.value) : type === 'boolean' ? input.value === 'true' : input.value;
-        set(answer);
-        syncLimit();
-      });
-      checks.push(input);
-      opt.append(input, el('span', '', item.label)); choices.append(opt);
-    }
-    syncLimit();
-    group.append(choices);
-    return group;
-  }
-  let control;
-  if (type === 'select' || type === 'store') {
-    control = select(options);
-    control.value = value ?? '';
-    control.addEventListener('change', () => set(control.value));
-  } else if (numberTypes.has(type)) {
-    control = el('input');
-    control.type = 'number';
-    const isInteger = type === 'quantity' || type === 'counter';
-    control.step = isInteger ? '1' : 'any';
-    if (field.min != null || isInteger) control.min = field.min ?? 0;
-    if (field.max != null) control.max = field.max;
-    control.value = value ?? '';
-    control.addEventListener('input', () => set(Number.isFinite(control.valueAsNumber) ? control.valueAsNumber : ''));
-    if (type === 'counter') {
-      const count = control;
-      function increment(step) {
-        if (step > 0) count.stepUp(); else count.stepDown();
-        count.dispatchEvent(new Event('input'));
-      }
-      const dec = button('−', () => increment(-1)); dec.setAttribute('aria-label', 'Diminuer ' + field.label);
-      const inc = button('+', () => increment(1)); inc.setAttribute('aria-label', 'Augmenter ' + field.label);
-      group.append(actions(dec, control, inc));
-    }
-  } else {
-    control = el(type === 'textarea' ? 'textarea' : 'input');
-    if (type === 'textarea') control.rows = 3;
-    control.value = value ?? '';
-    if (field.maxLength != null) control.maxLength = field.maxLength;
-    control.addEventListener('input', () => set(control.value));
-  }
-  control.setAttribute('aria-label', field.label);
-  if (field.required) control.setAttribute('aria-required', 'true');
-  if (type !== 'counter') group.append(control);
-  if (field.maxLength) group.append(line(field.maxLength + ' caractères maximum.'));
-  return group;
-}
-
-function fieldError(field, value) {
-  if (!fieldTypes.has(field.type)) return 'Type de champ inconnu.';
-  if (value === undefined || (typeof value === 'string' && !value.trim())) return field.required ? 'Réponse requise.' : '';
-  if (field.maxLength && typeof value === 'string' && value.length > field.maxLength) return 'Réponse trop longue.';
-  if (Array.isArray(value) && field.maxChoices && value.length > field.maxChoices) return 'Trop de choix sélectionnés.';
-  if (numberTypes.has(field.type)) {
-    if (!Number.isFinite(value)) return 'Saisis un nombre.';
-    if (['quantity','counter'].includes(field.type) && (!Number.isInteger(value) || value < 0)) return 'Saisis un entier positif ou zéro.';
-    if (field.min != null && value < field.min) return 'Minimum ' + field.min + '.';
-    if (field.max != null && value > field.max) return 'Maximum ' + field.max + '.';
-  }
-  return '';
-}
-
 function questionnaire(config, terminal, draft, saveDraft, onSubmit, onCancel, closing) {
-  const fields = config.fields || [];
   const card = section(closing ? 'Bilan de fin de shift' : 'Questionnaire');
   const form = el('form', 'form-grid');
-  const groups = new Map();
   const feedback = el('p', 'status');
   feedback.setAttribute('role', 'alert');
-  function sync() {
-    const {shown} = visibleAnswers(fields, draft);
-    fields.forEach(field => { if (groups.has(field.key)) groups.get(field.key).hidden = !shown.has(field.key); });
-  }
-  for (const field of fields) {
-    const group = fieldControl(field, config, terminal, draft, () => { sync(); saveDraft(); feedback.textContent = ''; });
-    groups.set(field.key, group); form.append(group);
-  }
-  sync();
+  const questions = feedbackFields(config,terminal,draft,() => { saveDraft(); feedback.textContent = ''; });
+  form.append(questions.node);
   const ok = el('button', 'btn btn-primary', closing ? 'Envoyer et terminer le shift' : 'Envoyer le rapport');
   ok.type = 'submit';
   const controls = onCancel ? [button('Retour au suivi', onCancel), ok] : [ok];
@@ -218,17 +40,8 @@ function questionnaire(config, terminal, draft, saveDraft, onSubmit, onCancel, c
   form.noValidate = true;
   form.addEventListener('submit', event => {
     event.preventDefault();
-    const {values, shown} = visibleAnswers(fields, draft);
-    for (const field of fields) {
-      if (!shown.has(field.key)) continue;
-      const group = groups.get(field.key);
-      const input = group.querySelector('input[type=number]');
-      const error = input?.validity.badInput ? 'Saisis un nombre.' : fieldError(field, values[field.key]);
-      if (error) {
-        feedback.textContent = field.label + ' — ' + error;
-        group.querySelector('input,select,textarea,button')?.focus(); return;
-      }
-    }
+    const {values,error,control} = questions.read();
+    if (error) { feedback.textContent = error; control?.focus(); return; }
     onSubmit(values);
   });
   card.append(form);
@@ -358,6 +171,9 @@ function reportHeader(report, preview, onExit) {
 /** Render a published report or a fully local admin preview. */
 export async function renderTerrain(root, context) {
   const {report, preview, api, onExit} = context;
+  if (preview && context.previewSession && report.slug === 'extime-hospitality') {
+    return renderReport(root,context,context.previewPromoter);
+  }
   if (!(preview ? Array.isArray(report.preview_promoters) : report.select_promoter === true)) {
     return renderReport(root, context);
   }
@@ -408,14 +224,14 @@ export async function renderTerrain(root, context) {
   }
 }
 
-async function renderReport(root, {api, report, preview = false, onExit, ui = {}}, promoter, chooseAgain) {
+async function renderReport(root, {api, report, preview = false, previewSession, onExit, ui = {}}, promoter, chooseAgain) {
   const host = el('div', 'terrain');
   const header = reportHeader(report, preview, onExit);
   let switchPerson;
   if (promoter) {
     const name = el('strong', '', promoter.name);
-    switchPerson = button('Changer d’ambassadeur', chooseAgain);
-    host.append(header, actions(name, switchPerson));
+    switchPerson = chooseAgain ? button('Changer d’ambassadeur', chooseAgain) : null;
+    host.append(header, actions(name, ...(switchPerson ? [switchPerson] : [])));
   } else {
     host.append(header);
   }
@@ -428,9 +244,10 @@ async function renderReport(root, {api, report, preview = false, onExit, ui = {}
   const identity = ui.storageKey || ui.userId || '';
   const personKey = promoter ? ':promoter:' + promoter.id : '';
   const cache = localJournal(!preview && identity ? 'field-reporting:v1:' + identity + ':' + report.slug + personKey : '');
-  let session = null, shifts = [], planning = null, screen = 'main', pending = cache.get('pending');
+  let session = preview ? previewSession || null : null, shifts = [], planning = null, screen = 'main', pending = cache.get('pending');
   let busy = false, loaded = false, complete = false;
   let comment = '';
+  let journalDraft = null;
   let draft = {};
   const effectiveConfig = () => session?.config || report.config || {};
   const scheduledPlaces = () => usesPlanningLocations({...report, config: effectiveConfig()});
@@ -487,7 +304,7 @@ async function renderReport(root, {api, report, preview = false, onExit, ui = {}
   function previewResult(action, input) {
     if (action === 'start') {
       const shift = shifts.find(s => String(s.id) === String(input.shift_id));
-      return {id: crypto.randomUUID(), terminal: shift?.terminal || input.terminal, terminal_label: shift?.terminal_label, assignment_day:shift?.day,
+      return {id: crypto.randomUUID(), terminal: shift?.terminal || input.terminal, terminal_label: shift?.terminal_label, assignment_day:shift?.day, collection_mode:input.collection_mode || 'events', draft_rev:0, report_draft:null,
         entries: [], config: report.config, started_at: new Date().toISOString()};
     }
     if (action === 'entry') return {id: input.request_id, metric_slug: input.metric_slug, payload: input.payload, created_at: new Date().toISOString()};
@@ -504,15 +321,20 @@ async function renderReport(root, {api, report, preview = false, onExit, ui = {}
       const result = preview ? previewResult(action, input) : await api(action, input);
       if (action === 'start') {
         session = result; session.entries ||= []; screen = 'main'; draft = cache.get(draftKey()) || {};
-        comment = 'Shift démarré.';
+        comment = session.collection_mode === 'shift_report' ? '' : 'Shift démarré.';
       } else if (action === 'entry') {
         if (session?.id === input.session_id && result && !session.entries.some(row => row.id === result.id)) session.entries.push(result);
         comment = 'Activité enregistrée.'; screen = 'main';
       } else {
         const previousKey = action === 'finish' ? 'answers:' + input.session_id : 'survey:' + (input.published_version || report.published_version || 1);
         cache.put(previousKey, null);
+        if (action === 'finish') {
+          journalDraft?.clear();
+          cache.put('shift-report:' + input.session_id,null);
+          journalDraft = null;
+        }
         session = null; draft = {}; complete = true;
-        comment = preview ? 'Simulation terminée.' : action === 'finish' ? 'Shift terminé. Le bilan a été enregistré.' : 'Rapport envoyé.';
+        comment = preview ? 'Simulation terminée.' : action === 'finish' && !input.summary ? 'Shift terminé. Le bilan a été enregistré.' : 'Rapport envoyé.';
       }
       cache.put('pending', null); pending = null;
       busy = false;
@@ -522,7 +344,10 @@ async function renderReport(root, {api, report, preview = false, onExit, ui = {}
       const code = Number(err.status);
       if ([400, 403, 404, 409, 422].includes(code)) {
         cache.put('pending', null); pending = null;
-        if (request.action === 'finish') screen = 'finish';
+        if (request.action === 'finish') {
+          screen = 'finish';
+          if (request.input.summary && code === 409) journalDraft?.conflict();
+        }
         comment = err.message || 'Vérifie la saisie puis réessaie.';
       } else {
         comment = (err.message || 'Connexion interrompue.') + ' La saisie est en attente de confirmation.';
@@ -596,6 +421,7 @@ async function renderReport(root, {api, report, preview = false, onExit, ui = {}
         const chosen = shifts.find(s => String(s.id) === picker.value);
         if (!chosen?.terminal || !chosen.terminal_label) { feedback.textContent = 'Le lieu de ce créneau doit être rattaché à un point GI avant le démarrage.'; return; }
         const input = {slug:report.slug, shift_id:picker.value, request_id:crypto.randomUUID()};
+        if (isExtime) input.collection_mode = 'shift_report';
         if (needsConfirmation(chosen)) {
           if (!dateCheck?.checked) { feedback.textContent = 'Confirme la date et le lieu du créneau.'; dateCheck?.focus(); return; }
           input.confirmed_day = chosen.day;
@@ -707,6 +533,22 @@ async function renderReport(root, {api, report, preview = false, onExit, ui = {}
       }, null, false)); return;
     }
     if (!session) { body.replaceChildren(startCard()); return; }
+    if (isExtime && session.collection_mode === 'shift_report') {
+      if (!journalDraft || journalDraft.sessionId !== session.id) {
+        journalDraft = shiftDraft(session,cache,preview ? null : api,live);
+      }
+      const terminal = session.terminal_label || (effectiveConfig().terminals || []).find(t => t.value === session.terminal)?.label || session.terminal;
+      body.replaceChildren(shiftForm(effectiveConfig(),session,terminal,formatDay,journalDraft,
+        payload => send('finish',{session_id:session.id,...payload}), async () => {
+          if (!window.confirm('Remplacer le brouillon de cet onglet par la version enregistrée du rapport ?')) return;
+          const current = await api('resume',{slug:report.slug});
+          if (!live()) return;
+          journalDraft.clear(); journalDraft = null;
+          if (!current || current.id !== session.id) { session=null; complete=!current; await load(); }
+          else { session=current; paint(); }
+        }));
+      return;
+    }
     if (screen === 'finish') {
       body.replaceChildren(questionnaire(effectiveConfig(), session.terminal, draft, saveDraft,
         answers => send('finish', {session_id: session.id, answers}),

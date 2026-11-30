@@ -1,6 +1,6 @@
 import {api,session,logout,signInWithPassword,signInFromInput,consumeCallback,pendingEmail,authMessage} from './auth.js?v=20261130-password1';
 import {promoterListUrl,renderAdmin} from './admin.js?v=20261130-roster2';
-import {renderTerrain} from './terrain.js?v=20261130-daily1';
+import {renderTerrain} from './terrain.js?v=20261130-report1';
 import {usesPlanningLocations} from './planning.js?v=20261130-terminals1';
 import {icon} from './icons.js';
 
@@ -115,6 +115,22 @@ async function preview(report){
   await renderTerrain(container,{report,preview:true,ui,api:()=>Promise.reject(Error('Aperçu uniquement.')),onExit:()=>d.close()});
 }
 function errorPanel(root,e){root.replaceChildren();const p=node('section','admin-panel');p.append(node('h2','','Impossible d’ouvrir cette page'),node('p','notice error',e.message),btn('Réessayer',()=>render()),btn('Mes rapports',()=>go(),'btn ghost'));root.append(p);}
+async function previewShiftReport(root, report) {
+  const place = report.config.terminals?.[0];
+  const day = new Intl.DateTimeFormat('en-CA', {
+    timeZone:'Europe/Paris', year:'numeric', month:'2-digit', day:'2-digit'
+  }).format(new Date());
+  const previewSession = {
+    id:crypto.randomUUID(), collection_mode:'shift_report', config:report.config,
+    assignment_day:day, terminal:place?.value || 'preview', terminal_label:place?.label || 'Lieu de démonstration',
+    started_at:new Date().toISOString(), draft_rev:0, report_draft:null
+  };
+  return renderTerrain(root, {
+    report, ui, preview:true, previewSession,
+    api:() => Promise.reject(Error('Aperçu uniquement.')),
+    onExit:() => go('editor',report.id)
+  });
+}
 async function memberReports(root){
   const rows=await api('reports');if(!root.isConnected)return;
   root.replaceChildren(node('p','eyebrow','Espace ambassadeur'),node('h1','','Mes rapports'));
@@ -132,6 +148,11 @@ async function render(){
     if(slug){
       const report=await api('report',{slug});if(ix!==renderIndex)return;
       area.replaceChildren();document.title=report.title+' · Field Report';
+      if(view==='apercu' && slug==='extime-hospitality' && report.config?.mode==='shift'){
+        if(me.admin) await previewShiftReport(area,report);
+        else area.append(node('p','notice','Cet aperçu est réservé au manager.'),btn('Ouvrir mon rapport',()=>go('terrain',slug)));
+        return;
+      }
       let terrain=area;
       const rosterUrl=me.admin && promoterListUrl(report);
       if(rosterUrl){

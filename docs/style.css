@@ -12,3 +12,37 @@
 .planning-location-list li{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding:8px 12px;overflow-wrap:anywhere}
 .planning-location-list li+li{border-top:1px solid var(--border)}
 .planning-location-list small{color:var(--muted);white-space:nowrap}
+
+/* One shift report combines aggregate activity and the configured qualitative survey. */
+.shift-report{padding:0;overflow:hidden}
+.shift-report-head,.shift-report-section,.shift-report-form>.actions,.shift-report-form>.notice{padding:20px 24px}
+.shift-report-head{background:var(--light);border-bottom:1px solid var(--border)}
+.shift-report-head h2{margin:0 0 4px}
+.shift-report-section{border-bottom:1px solid var(--border)}
+.shift-report-section h3{margin:0 0 12px;font-size:1.12rem}
+.shift-report-section>p{margin:0 0 12px;color:var(--muted);font-size:.9rem}
+.report-counts,.report-needs,.report-destination-fields,.report-destination-volumes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.report-counts input{font-weight:650;font-size:1.12rem}
+.report-needs .field{grid-template-columns:minmax(0,1fr) 4.5rem;align-items:center;gap:6px}
+.shift-report-section .report-balance{margin:10px 0 0;font-size:.82rem}
+.report-destinations{display:grid;gap:10px}
+.report-destination{min-width:0;margin:0;padding:12px 14px;border:1px solid var(--border);border-radius:9px}
+.report-destination legend{padding:0 5px;font-weight:650;font-size:.84rem}
+.report-destination-volumes{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;margin-top:10px}
+.report-destinations:not(:empty)+.btn{margin-top:10px}
+.report-questions{display:grid;gap:16px}
+.report-questions .question{margin:0;padding:0;border:0}
+.report-questions legend{margin:0 0 6px}
+.report-questions .question>.muted{margin:0;font-size:.82rem}
+.report-save-state{color:var(--muted);font-size:.82rem}
+.shift-report-form>.notice{margin:12px 20px 0;padding:10px 12px}
+@media(max-width:570px){
+  .shift-report.panel{padding:0}
+  .shift-report-head,.shift-report-section,.shift-report-form>.actions{padding:16px}
+  .report-counts,.report-destination-fields,.report-destination-volumes{gap:10px}
+  .report-needs,.report-destination-fields{grid-template-columns:minmax(0,1fr)}
+  .report-destination-volumes{grid-template-columns:1fr 1fr}
+  .report-destination-volumes>.btn{grid-column:1/-1;justify-self:end}
+  .report-counts .field{grid-template-rows:1fr auto}
+  .report-counts,.report-needs,.report-destination-volumes{font-variant-numeric:tabular-nums}
+}

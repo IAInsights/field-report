@@ -1,0 +1,284 @@
+import {el, button, actions, select, labelled, line, categories, shopCategories, availableDestinations, feedbackFields} from './field-controls.js?v=20261130-report1';
+
+const MAX = 2147483647;
+const emptyReport = () => ({summary:{approached:'',qualified:'',accompanied:'',leaflets:'',needs:[],destinations:[]},answers:{}});
+const clone = value => JSON.parse(JSON.stringify(value));
+const same = (a,b) => {
+  const sorted = (key,value) => value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map(k=>[k,value[k]])) : value;
+  return JSON.stringify(a,sorted) === JSON.stringify(b,sorted);
+};
+
+// A draft revision belongs to a single shift. Serialize writes so a late acknowledgement
+// can never replace edits typed while the preceding request was in flight.
+export function shiftDraft(session, cache, api, live) {
+  const key = 'shift-report:' + session.id;
+  const saved = session.report_draft || emptyReport();
+  const local = api && cache.get(key);
+  let rev = session.draft_rev || 0;
+  const raw = clone(local?.data || saved);
+  const data = {
+    summary:{...emptyReport().summary,...raw.summary},
+    answers:raw.answers && typeof raw.answers === 'object' && !Array.isArray(raw.answers) ? raw.answers : {}
+  };
+  data.summary.needs = Array.isArray(data.summary.needs)
+    ? data.summary.needs.filter(row=>row && typeof row.need==='string') : [];
+  data.summary.destinations = Array.isArray(data.summary.destinations)
+    ? data.summary.destinations.filter(row=>row && (typeof row.destination==='string' || (row.destination && typeof row.destination==='object'))) : [];
+  let dirty = Boolean(local) && !same(data,saved);
+  let conflicted = dirty && local.rev !== rev;
+  let timer, flight, stopped = false, retryable = false, notify = () => {};
+  let message = conflicted ? 'Une autre version de ce rapport a été enregistrée.' : dirty ? 'Brouillon conservé dans cet onglet.' : session.report_draft ? 'Brouillon enregistré.' : '';
+  const update = text => { message=text; if (live()) notify(); };
+  const persist = () => { if (api) cache.put(key,{data:clone(data),rev}); };
+  function conflict() {
+    conflicted = true;retryable=false;
+    clearTimeout(timer);
+    update('Une autre version de ce rapport a été enregistrée.');
+  }
+  function schedule() {
+    clearTimeout(timer);
+    if (api && !stopped && !conflicted) timer=setTimeout(save,1000);
+  }
+  function changed() {
+    dirty=true;retryable=false;
+    if (!api) return;
+    persist();
+    if (!conflicted) update('Modifications en cours d’enregistrement…');
+    schedule();
+  }
+  function save() {
+    if (stopped || conflicted || !dirty || !api || flight) return;
+    retryable=false;
+    update('Enregistrement du brouillon…');
+    const snapshot = clone(data);
+    const expected = rev;
+    flight = (async () => {
+      try {
+        const result = await api('save_report_draft',{session_id:session.id,draft_rev:expected,...snapshot});
+        rev=result.draft_rev;
+        dirty=!same(data,snapshot);
+        // Another view of the same shift may already own the journal.
+        if (live()) {
+          if (dirty) persist(); else cache.put(key,null);
+        }
+        update(dirty ? 'Modifications en cours d’enregistrement…' : 'Brouillon enregistré.');
+        if (dirty) schedule();
+      } catch (err) {
+        if (Number(err.status)===409) conflict();
+        else {retryable=true;update('Brouillon dans cet onglet. La sauvegarde en ligne reste à confirmer.');}
+      } finally { flight=null; }
+    })();
+  }
+  if (dirty && !conflicted) schedule();
+  return {
+    sessionId:session.id, data,
+    get message() {return message;}, get conflicted() {return conflicted;}, get retryable() {return retryable;}, retry:save,
+    watch(listener) {notify=listener;listener();},
+    changed, conflict,
+    async prepare() {
+      clearTimeout(timer);
+      if (flight) await flight;
+      clearTimeout(timer);
+      if (conflicted) return null;
+      return rev;
+    },
+    clear() {stopped=true;clearTimeout(timer);cache.put(key,null);}
+  };
+}
+
+function quantity(title, value, write, placeholder='0') {
+  const input=el('input');
+  input.type='number'; input.inputMode='numeric'; input.step='1'; input.min='0'; input.max=String(MAX);
+  input.value=value ?? ''; input.placeholder=placeholder;
+  input.setAttribute('aria-label',title);
+  input.addEventListener('input',()=>write(input.value === '' ? '' : input.valueAsNumber));
+  return {input,node:labelled(title,input)};
+}
+const validCount = n => Number.isSafeInteger(n) && n>=0 && n<=MAX;
+const numberOrZero = n => n === '' || n == null ? 0 : n;
+
+function part(title) {
+  const node=el('section','shift-report-section');
+  node.append(el('h3','',title));
+  return node;
+}
+
+export function shiftForm(config, session, place, formatDay, journal, submit, reload) {
+  const data = journal.data;
+  const summary = data.summary;
+  const card = el('section','panel shift-report');
+  const header = el('header','shift-report-head');
+  header.append(el('h2','','Rapport de shift'));
+  const context=[session.assignment_day && formatDay(session.assignment_day),place].filter(Boolean);
+  if (context.length) header.append(line(context.join(' · ')));
+  card.append(header);
+  const form=el('form','shift-report-form');
+  form.noValidate=true;
+  const error=el('p','notice error');
+  error.hidden=true;error.setAttribute('role','alert');
+  const change=()=>{error.hidden=true;journal.changed();};
+  const activity=part('Activité du shift');
+  const metrics=el('div','report-counts');
+  const counts={};
+  const needTotal=el('p','report-balance');
+  function balance() {
+    if (!config.needs?.length || summary.qualified==='') {needTotal.textContent='';return;}
+    const sum=summary.needs.reduce((a,item)=>a+numberOrZero(item.quantity),0);
+    const left=summary.qualified-sum;
+    needTotal.textContent=left===0 ? 'Répartition complète.' : left>0
+      ? left+' échange'+(left===1?'':'s')+' à répartir.' : 'La répartition dépasse le nombre d’échanges qualifiés.';
+  }
+  for (const [key,label] of [['approached','Passagers approchés'],['qualified','Dont échanges qualifiés'],['accompanied','Dont accompagnés en boutique'],['leaflets','Leaflets distribués']]) {
+    const field=quantity(label,summary[key],n=>{summary[key]=n;change();balance();},'0');
+    field.input.setAttribute('aria-required','true');
+    counts[key]=field.input;metrics.append(field.node);
+  }
+  activity.append(metrics);form.append(activity);
+
+  const needInputs=new Map();
+  if (config.needs?.length) {
+    const needs=part('Demandes des passagers');
+    needs.append(line('Répartis les échanges qualifiés selon le besoin principal.'));
+    const fields=el('div','report-needs');
+    for (const need of config.needs) {
+      const label=need.label;
+      const row=()=>summary.needs.find(n=>n.need===need.value);
+      const field=quantity(label,row()?.quantity,n=>{
+        const current=row();
+        if (current) current.quantity=n; else summary.needs.push({need:need.value,quantity:n});
+        change();balance();
+      });
+      fields.append(field.node);needInputs.set(need.value,field.input);
+    }
+    needs.append(fields,needTotal);form.append(needs);balance();
+  }
+
+  const places=part('Destinations et boutiques');
+  const scoped=availableDestinations(config,session.terminal);
+  const hasStores=scoped.some(item=>item.isStore);
+  const table=el('div','report-destinations');
+  const editors=[];
+  function redraw() {
+    table.replaceChildren(); editors.length=0;
+    summary.destinations.forEach((row,i)=>{
+      const outer=el('fieldset','report-destination');
+      const legend=el('legend','','Destination '+(i+1));
+      outer.append(legend);
+      const top=el('div','report-destination-fields');
+      const nodeFor={};
+      const manual=typeof row.destination==='object' && row.destination!==null;
+      if (scoped.length) {
+        const opts=scoped.map((d,index)=>({value:String(index),label:d.label}));
+        if (!hasStores) opts.push({value:'manual',label:'Autre boutique accompagnée'});
+        const where=select(opts,'Choisir une destination');
+        const index=scoped.findIndex(d=>d.value===row.destination);
+        where.value=manual?'manual':index>=0?String(index):'';
+        where.addEventListener('change',()=>{
+          row.destination=where.value==='manual'?{label:'',category:''}:scoped[Number(where.value)]?.value || '';
+          if (!where.value) row.destination='';
+          change();redraw();
+        });
+        nodeFor.pick=where;top.append(labelled('Destination',where));
+      }
+      if (manual) {
+        const name=el('input');name.value=row.destination.label || '';name.maxLength=100;
+        name.placeholder='Nom de la boutique ou du lieu';
+        name.addEventListener('input',()=>{row.destination.label=name.value;change();});
+        const category=select(scoped.length?categories.filter(c=>shopCategories.has(c.value)):categories);
+        category.value=row.destination.category || '';
+        category.addEventListener('change',()=>{row.destination.category=category.value;change();});
+        top.append(labelled('Nom',name),labelled('Catégorie',category));
+        nodeFor.name=name;nodeFor.category=category;
+      }
+      const volumes=el('div','report-destination-volumes');
+      const recommended=quantity('Recommandations',row.recommended,n=>{row.recommended=n;change();});
+      const accompanied=quantity('Accompagnements',row.accompanied,n=>{row.accompanied=n;change();});
+      nodeFor.recommended=recommended.input;nodeFor.accompanied=accompanied.input;
+      volumes.append(recommended.node,accompanied.node);
+      const remove=button('Retirer',()=>{summary.destinations.splice(i,1);change();redraw();},'ghost');
+      remove.setAttribute('aria-label','Retirer la destination '+(i+1));
+      volumes.append(remove);outer.append(top,volumes);table.append(outer);editors.push(nodeFor);
+    });
+  }
+  const add=button('Ajouter une destination',()=>{
+    summary.destinations.push({destination:scoped.length?'':{label:'',category:''},recommended:'',accompanied:''});
+    change();redraw();const last=editors[editors.length-1];(last.pick || last.name)?.focus();
+  });
+  redraw();
+  places.append(line('Indique combien de fois chaque lieu a été recommandé et combien de passagers y ont été accompagnés.'),table,add);
+  form.append(places);
+
+  const qual=part('Observations de fin de shift');
+  const questions=feedbackFields(config,session.terminal,data.answers,change,true);
+  qual.append(questions.node);form.append(qual);
+  const submitButton=el('button','btn btn-primary','Envoyer le rapport');submitButton.type='submit';
+  const status=el('small','report-save-state');
+  const restore=button('Recharger le brouillon enregistré',async()=>{
+    try {await reload();} catch(err) {fail(err.message || 'Chargement impossible.');}
+  });
+  const retry=button('Réessayer la sauvegarde',journal.retry);
+  journal.watch(()=>{
+    status.textContent=journal.message;
+    restore.hidden=!journal.conflicted;retry.hidden=!journal.retryable;
+    submitButton.disabled=journal.conflicted;
+  });
+  form.append(error,actions(submitButton,restore,retry,status));
+  function fail(text,input) {error.textContent=text;error.hidden=false;input?.focus();}
+  let sending=false;
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if (sending || journal.conflicted) return;
+    const output={};
+    for(const [key,input] of Object.entries(counts)){
+      if (input.validity?.badInput || !validCount(summary[key])) return fail('Renseigne les quatre totaux du shift avec des entiers positifs ou zéro.',input);
+      output[key]=summary[key];
+    }
+    if(output.qualified>output.approached) return fail('Les échanges qualifiés dépassent le nombre de passagers approchés.',counts.qualified);
+    if(output.accompanied>output.qualified) return fail('Les accompagnements dépassent le nombre d’échanges qualifiés.',counts.accompanied);
+    output.needs=[];
+    for(const [need,input] of needInputs){
+      const n=numberOrZero(summary.needs.find(item=>item.need===need)?.quantity);
+      if(input.validity?.badInput || !validCount(n)) return fail('Vérifie les quantités par besoin.',input);
+      if(n) output.needs.push({need,quantity:n});
+    }
+    if(needInputs.size && output.needs.reduce((a,item)=>a+item.quantity,0)!==output.qualified)
+      return fail('La somme des demandes doit correspondre au nombre d’échanges qualifiés.',needInputs.values().next().value);
+    output.destinations=[];
+    const used=new Set();
+    for(const [i,row] of summary.destinations.entries()){
+      const controls=editors[i];
+      const recommended=numberOrZero(row.recommended),accompanied=numberOrZero(row.accompanied);
+      if(!validCount(recommended) || controls.recommended.validity?.badInput || recommended>output.qualified)
+        return fail('Vérifie les recommandations pour cette destination. Elles ne peuvent pas dépasser les échanges qualifiés.',controls.recommended);
+      if(!validCount(accompanied) || controls.accompanied.validity?.badInput)
+        return fail('Vérifie le nombre d’accompagnements pour cette destination.',controls.accompanied);
+      let destination=row.destination,store=false,key;
+      if(!recommended && !accompanied && (typeof destination==='string'?!destination:!destination.label?.trim()&&!destination.category)) continue;
+      if(typeof destination==='string'){
+        const item=scoped.find(d=>d.value===destination);
+        if(!item) return fail('Sélectionne la destination.',controls.pick);
+        store=item.isStore===true;key='catalog:'+destination;
+      }else{
+        const label=destination.label?.trim(),category=destination.category;
+        if(!label || !category) return fail('Complète le nom et la catégorie de la destination.',label?controls.category:controls.name);
+        if(scoped.length && recommended) return fail('Pour une recommandation, sélectionne une destination du catalogue.',controls.recommended);
+        destination={label,category};store=shopCategories.has(category);key='manual:'+category+':'+label.toLocaleLowerCase('fr');
+      }
+      if(!recommended && !accompanied) return fail('Indique un volume ou retire cette destination.',controls.recommended);
+      if(used.has(key)) return fail('Regroupe les quantités de cette destination sur une seule ligne.',controls.pick || controls.name);
+      if(accompanied && !store) return fail('Les accompagnements sont réservés aux boutiques et points de restauration.',controls.accompanied);
+      used.add(key);output.destinations.push({destination,recommended,accompanied});
+    }
+    if(output.destinations.reduce((a,item)=>a+item.accompanied,0)!==output.accompanied)
+      return fail('Répartis tous les passagers accompagnés entre les boutiques d’arrivée.',editors[0]?.accompanied || add);
+    const {values,error:answerError,control}=questions.read();
+    if(answerError) return fail(answerError,control);
+    sending=true;form.inert=true;submitButton.disabled=true;
+    try {
+      const rev=await journal.prepare();
+      if(rev!==null) submit({draft_rev:rev,summary:output,answers:values});
+    } finally {sending=false;form.inert=false;submitButton.disabled=journal.conflicted;}
+  });
+  card.append(form);return card;
+}
