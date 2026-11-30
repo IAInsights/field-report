@@ -96,9 +96,9 @@ function gallery(root, ctx, reports) {
   const published = reports.filter(isPublished).length;
   const drafts = reports.length-published;
   const metric = (label,value,icon) => `<article class="metric-card">${ic(icon)}<strong class="metric-value">${value}</strong><span class="metric-label">${label}</span></article>`;
-  root.innerHTML = `<header class="admin-intro"><div><p class="eyebrow">Administration</p><h1>Mes rapports</h1>
+  root.innerHTML = `<header class="admin-intro"><div><p class="eyebrow">Administration</p><h1>Formulaires terrain</h1>
     <p>Crée tes formulaires terrain et gère les accès de tes équipes.</p></div>
-    ${withIcon('new','Créer un rapport','plus')}</header>
+    <div class="actions">${withIcon('results','Rapports reçus','chart','secondary')}${withIcon('new','Créer un rapport','plus')}</div></header>
     <div class="metrics-row">${metric('Rapports',reports.length,'layers')}${metric('Publiés',published,'globe')}${metric('Brouillons',drafts,'file-text')}</div>
     <section class="admin-library"><div class="section-head"><h2>Bibliothèque de rapports</h2></div>
     <div class="toolbar"><label class="search-box">${ic('search')}<input type="search" aria-label="Rechercher un rapport" placeholder="Rechercher un rapport…"></label>
@@ -134,6 +134,7 @@ function gallery(root, ctx, reports) {
     if(!btn) return;
     const key=btn.dataset.action;
     if(key==='new') return onNavigate('editor');
+    if(key==='results') return onNavigate('rapports');
     const r=byId(reports,btn.closest('[data-id]')?.dataset.id);
     if(!r) return;
     if(key==='edit'||key==='access') return onNavigate(key==='edit'?'editor':'access',r.id);

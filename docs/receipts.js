@@ -1,0 +1,103 @@
+import {el, button} from './field-controls.js?v=20261130-report1';
+
+const dateFormat=new Intl.DateTimeFormat('fr-FR',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+const formatNumber=new Intl.NumberFormat('fr-FR');
+function showTable(headers,rows) {
+  const wrap=el('div','receipt-table-wrap'),table=el('table','receipt-table');
+  const head=table.createTHead().insertRow();
+  for(const title of headers) {const th=el('th','',title);th.scope='col';head.append(th);}
+  const body=table.createTBody();
+  for(const row of rows) {
+    const tr=body.insertRow();
+    for(const value of row) tr.insertCell().textContent=typeof value==='number'?formatNumber.format(value):value;
+  }
+  wrap.append(table);return wrap;
+}
+function showReceipt(data) {
+  const body=el('div','receipt-body');
+  const entries=data.entries||[];
+  const findLabel=(items,key)=>items?.find(o=>o.value===key)?.label||String(key);
+  const names=new Map(), needs=new Map();
+  function tallyShop(where,rec,visited) {
+    if(!where)return;
+    const name=typeof where==='object'?where.label:findLabel(data.destinations,where);
+    const tally=names.get(name)||[0,0];
+    tally[0]+=rec;tally[1]+=visited;names.set(name,tally);
+  }
+  function tallyNeed(need,n) {if(need)needs.set(need,(needs.get(need)||0)+n);}
+  const totals={approached:0,qualified:0,accompanied:0,leaflets:0};
+  for(const {metric,data:p} of entries) {
+    if(metric==='shift_summary') {
+      for(const key of Object.keys(totals))totals[key]+=p[key]||0;
+      for(const row of p.destinations||[])tallyShop(row.destination,row.recommended,row.accompanied);
+      for(const row of p.needs||[])tallyNeed(row.need,row.quantity);
+    } else if(metric==='contact') {
+      totals.approached++;
+      if(['qualified','accompanied'].includes(p.outcome))totals.qualified++;
+      if(p.outcome==='accompanied'){totals.accompanied++;tallyShop(p.store,0,1);}
+      for(const dest of p.destinations||[])tallyShop(dest,1,0);
+      tallyNeed(p.need,1);
+    } else if(metric==='leaflets')totals.leaflets+=p.quantity;
+  }
+  if(data.mode==='shift') {
+    body.append(showTable(['Passagers approchés','Échanges qualifiés','Accompagnés','Leaflets'],[Object.values(totals)]));
+    if(needs.size)body.append(showTable(['Demande principale','Passagers'],Array.from(needs,([key,n])=>[findLabel(data.needs,key),n])));
+    if(names.size)body.append(showTable(['Boutique ou lieu','Recommandations','Accompagnements'],Array.from(names,([name,counts])=>[name,...counts])));
+  }
+  const feedback=entries.find(e=>e.metric==='feedback')?.data||{};
+  const answers=el('dl','receipt-answers');
+  for(const field of data.fields||[]) {
+    const answer=feedback[field.key];if(answer===undefined||answer===null||answer==='')continue;
+    const label=v=>field.type==='boolean'?(v===true||v==='true'?'Oui':'Non'):
+      findLabel(field.type==='store'&&!field.options?.length?data.destinations:field.options,v);
+    const value=Array.isArray(answer)?answer.map(label).join(', '):label(answer);
+    const part=el('div');part.append(el('dt','',field.label),el('dd','',value));answers.append(part);
+  }
+  if(answers.childElementCount)body.append(answers);
+  if(!body.childElementCount)body.append(el('p','muted','Aucune réponse renseignée.'));
+  return body;
+}
+export function appendReceipts(root,reportId,manage,isCurrent) {
+  const section=el('section','admin-panel receipt-section');
+  section.append(el('h2','','Rapports reçus'),el('p','muted','Détail de chaque envoi, réservé au manager.'));
+  const list=el('div','receipt-list'),status=el('p','muted');
+  status.setAttribute('role','status');
+  let cursor={},hasMore=true,loading=false,loaded=0;
+  const next=button('Voir les envois suivants',()=>load());
+  section.append(list,status,next);root.append(section);
+  function addItem(meta) {
+    const item=el('details','receipt-item'),title=el('summary'),detail=el('div');
+    const day=meta.day?dateFormat.format(new Date(meta.day+'T12:00:00Z')):'Date inconnue';
+    title.textContent=[day,meta.place,meta.promoter].filter(Boolean).join(' · ');
+    item.append(title,detail);list.append(item);
+    let pending=false,done=false;
+    async function open() {
+      if(pending||done||!isCurrent())return;
+      pending=true;detail.replaceChildren(el('p','muted','Chargement du rapport…'));
+      try {
+        const data=await manage('submission',reportId,{session_id:meta.id});
+        if(!isCurrent())return;
+        detail.replaceChildren(data?showReceipt(data):el('p','muted','Cet envoi est indisponible.'));done=true;
+      } catch {if(isCurrent())detail.replaceChildren(el('p','notice error','Impossible de charger cet envoi.'),button('Réessayer',open));}
+      finally {pending=false;}
+    }
+    item.addEventListener('toggle',()=>{if(item.open)void open();});
+  }
+  async function load() {
+    if(loading||!hasMore||!isCurrent())return;
+    loading=true;next.hidden=true;status.textContent='Chargement des envois…';
+    try {
+      const rows=await manage('submissions',reportId,cursor);
+      if(!isCurrent())return;
+      const page=rows.slice(0,25);page.forEach(addItem);loaded+=page.length;
+      hasMore=rows.length>25;
+      if(hasMore) {const last=page[page.length-1];cursor={before_end:last.ended_at,before_id:last.id};}
+      status.textContent=loaded?'':'Aucun rapport envoyé pour le moment.';
+      next.textContent='Voir les envois suivants';
+    } catch {
+      if(!isCurrent())return;
+      status.textContent='Impossible de charger les envois.';next.textContent='Réessayer';
+    } finally {loading=false;next.hidden=!hasMore;}
+  }
+  void load();
+}

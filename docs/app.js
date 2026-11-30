@@ -1,5 +1,7 @@
-import {api,session,logout,signInWithPassword,signInFromInput,consumeCallback,pendingEmail,authMessage} from './auth.js?v=20261130-password1';
-import {promoterListUrl,renderAdmin} from './admin.js?v=20261130-roster2';
+import {api,manageResults,sharedResults,session,logout,signInWithPassword,signInFromInput,consumeCallback,pendingEmail,authMessage} from './auth.js?v=20261130-results1';
+import {promoterListUrl,renderAdmin} from './admin.js?v=20261130-results1';
+import {renderReports,renderResults} from './results.js?v=20261130-results1';
+import {appendReceipts} from './receipts.js?v=20261130-results1';
 import {renderTerrain} from './terrain.js?v=20261130-counts1';
 import {usesPlanningLocations} from './planning.js?v=20261130-terminals1';
 import {icon} from './icons.js';
@@ -18,12 +20,24 @@ async function copyLink(report){
   catch{const d=node('dialog','dialog-card');const l=node('label','field','Lien terrain');const input=node('input');input.readOnly=true;input.value=link;l.append(input);d.append(l,btn('Fermer',()=>d.close()));document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();input.select();}
 }
 function go(view='reports',id){const url=new URL('./',location.href);if(view==='terrain')url.searchParams.set('report',id);else if(view!=='reports'){url.searchParams.set('view',view);if(id)url.searchParams.set('id',id);}history.pushState(null,'',url);void render();}
+function clientUrl(token) {
+  const url=new URL('./',location.href);url.searchParams.set('view','client');
+  url.hash=new URLSearchParams({partage:token}).toString();
+  return url.href;
+}
 function drawNav(){
   nav.replaceChildren();if(!session())return;
-  const email=session().user.email||'';const home=btn('Mes rapports',()=>go(),'nav-link');
+  const email=session().user.email||'';const home=btn(me?.admin?'Formulaires':'Mes rapports',()=>go(),'nav-link');
   home.prepend(icon('grid',17));const profile=node('span','profile-chip');profile.title=email;const initials=(email.split('@')[0]||'').slice(0,2).toUpperCase();profile.append(node('span','avatar',initials),node('span','profile-name',email));
   const exit=btn('',async()=>{try{await logout();}catch{ /* local session already cleared */ }me=null;void render();},'nav-icon');
-  exit.title='Se déconnecter';exit.setAttribute('aria-label','Se déconnecter');exit.append(icon('logout'));nav.append(home,profile,exit);
+  exit.title='Se déconnecter';exit.setAttribute('aria-label','Se déconnecter');exit.append(icon('logout'));nav.append(home);
+  if(me?.admin && email.toLowerCase()==='ialmeida@globe-groupe.com') {
+    const reports=btn('Rapports',()=>go('rapports'),'nav-link');
+    reports.prepend(icon('chart',17));reports.title='Rapports reçus et liens clients';
+    if(['rapports','resultats'].includes(new URL(location.href).searchParams.get('view')))reports.setAttribute('aria-current','page');
+    nav.append(reports);
+  }
+  nav.append(profile,exit);
 }
 function login(container,initialError=''){
   const slug=new URL(location.href).searchParams.get('report');
@@ -138,14 +152,37 @@ async function memberReports(root){
   const grid=node('div','report-grid');for(const r of rows){const c=node('article','admin-panel');c.append(icon('clipboard-list',25),node('h2','',r.title),btn('Ouvrir le rapport',()=>go('terrain',r.slug),'btn primary'));grid.append(c);}root.append(grid);
 }
 async function render(){
-  const ix=++renderIndex;drawNav();const area=node('div','workspace');main.replaceChildren(area);
+  const ix=++renderIndex;const area=node('div','workspace');main.replaceChildren(area);
+  const url=new URL(location.href),view=url.searchParams.get('view')||'reports';
+  const isCurrent=()=>ix===renderIndex&&area.isConnected;
+  const homeLink=document.getElementById('home');
+  if(view==='client'){
+    nav.replaceChildren();homeLink.removeAttribute('href');homeLink.setAttribute('aria-label','GLOBE Travel Retail · Field Report');
+    document.title='Rapport client · Field Report';
+    const token=new URLSearchParams(url.hash.slice(1)).get('partage');
+    await renderResults(area,{load:()=>token?sharedResults(token):null,isCurrent,onLoaded:r=>{document.title=r.title+' · Field Report';}});
+    return;
+  }
+  homeLink.href='./';homeLink.setAttribute('aria-label','GLOBE Travel Retail · Field Report, accueil');drawNav();
   if(!session()){me=null;login(area);return;}
   area.append(node('p','waiting','Ouverture de l’espace…'));
   let focusedSection=false;
   try {
     me=await api('me');if(ix!==renderIndex)return;drawNav();
-    const url=new URL(location.href), slug=url.searchParams.get('report');const view=url.searchParams.get('view')||'reports', id=url.searchParams.get('id');
-    if(slug){
+    const slug=url.searchParams.get('report'),id=url.searchParams.get('id');
+    if(view==='rapports'||view==='resultats'){
+      document.title='Rapports · Field Report';
+      if(!me.admin||session()?.user?.email?.toLowerCase()!=='ialmeida@globe-groupe.com') {
+        area.replaceChildren(node('p','notice','La consultation des rapports reçus est réservée au manager.'),btn('Mes formulaires',()=>go()));
+      } else if(view==='rapports') {
+        await renderReports(area,{manage:manageResults,openResult:reportId=>go('resultats',reportId),clientUrl,isCurrent});
+      } else {
+        await renderResults(area,{load:()=>manageResults('view',id),onBack:()=>go('rapports'),isCurrent,onLoaded:r=>{
+          document.title=r.title+' · Rapports';appendReceipts(area,id,manageResults,isCurrent);
+        }});
+      }
+    }
+    else if(slug){
       const report=await api('report',{slug});if(ix!==renderIndex)return;
       area.replaceChildren();document.title=report.title+' · Field Report';
       if(view==='apercu' && slug==='extime-hospitality' && report.config?.mode==='shift'){
@@ -169,11 +206,18 @@ async function render(){
   if(ix===renderIndex&&!focusedSection)window.scrollTo(0,0);
 }
 window.addEventListener('popstate',()=>render());
+window.addEventListener('hashchange',()=>{
+  if(new URL(location.href).searchParams.get('view')==='client')void render();
+});
+window.addEventListener('pageshow',event=>{
+  if(event.persisted && new URL(location.href).searchParams.get('view')==='client')void render();
+});
 window.addEventListener('field:signout',()=>{me=null;void render();});
-document.getElementById('home').onclick=e=>{e.preventDefault();go();};
+document.getElementById('home').onclick=e=>{e.preventDefault();if(new URL(location.href).searchParams.get('view')!=='client')go();};
+document.querySelector('.skip').onclick=e=>{e.preventDefault();main.focus();};
 try {
-  const callback=await consumeCallback((current,incoming)=>window.confirm('Cet onglet utilise le compte '+current+'. Ouvrir la session du compte '+incoming+' ?'));
   const route=new URL(location.href).searchParams;
+  const callback=route.get('view')==='client'?'none':await consumeCallback((current,incoming)=>window.confirm('Cet onglet utilise le compte '+current+'. Ouvrir la session du compte '+incoming+' ?'));
   if(callback==='authenticated'&&!route.has('report')&&!route.has('view')){
     try{const slug=sessionStorage.getItem('field-report.after-login');if(slug)history.replaceState(null,'',actionUrl(slug));}catch{/* optional routing hint */}
   }
