@@ -218,16 +218,16 @@ export async function renderResults(root,{load,onBack,isCurrent=()=>true,onLoade
   const totals=report.totals, submitted=Number(totals.submitted)||0;
   const first=report.period?.first,last=report.period?.last;
   const period=first===last?dateText(first):first&&last?'Du '+dateText(first)+' au '+dateText(last):'';
-  if (submitted) header.append(el('p','muted',[period,integer(submitted)+' rapport'+(submitted>1?'s':'')+' terrain reçu'+(submitted>1?'s':'')].filter(Boolean).join(' · ')));
+  if (submitted) header.append(el('p','muted',[period,integer(submitted)+' rapport'+(submitted>1?'s':'')+(report.kind==='extime'?' journalier'+(submitted>1?'s':''):' terrain')+' reçu'+(submitted>1?'s':'')].filter(Boolean).join(' · ')));
   page.append(header);
   if (report.kind==='extime' && report.coverage) {
-    const c=report.coverage,coverage=panel('Couverture des shifts');
+    const c=report.coverage,coverage=panel('Couverture des créneaux GI');
     coverage.append(metrics([
-      ['Shifts planifiés',c.planned],['Shifts réalisés (GI)',c.covered],
+      ['Créneaux GI planifiés',c.planned],['Créneaux GI réalisés',c.covered],
       ['Absences (GI)',c.absent],['Retards constatés',c.late]
     ]));
     const publication=dateText(c.as_of);
-    const context=[];
+    const context=['Un rapport journalier regroupe les créneaux d’un même ambassadeur sur une journée.'];
     if (publication) context.push('Planning arrêté au '+publication+'.');
     context.push('Statut GI renseigné pour '+integer(c.with_status)+' créneau'+(Number(c.with_status)===1?'':'x')+'.');
     context.push('Ponctualité mesurable pour '+integer(c.timed)+' prise'+(Number(c.timed)===1?'':'s')+' de poste.');
@@ -265,7 +265,7 @@ export async function renderResults(root,{load,onBack,isCurrent=()=>true,onLoade
       page.append(locations);
     }
     if (report.questions?.length) {
-      const questions=panel(extime?'Observations de fin de shift':'Réponses au questionnaire');
+      const questions=panel(extime?'Observations de fin de journée':'Réponses au questionnaire');
       const grid=el('div','result-questions');
       for (const question of report.questions) {
         const group=el('div','result-question');group.append(el('h3','',question.label));

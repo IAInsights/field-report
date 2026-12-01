@@ -1,8 +1,8 @@
 import {usesPlanningLocations, planningLocationKey} from './planning.js?v=20261130-terminals1';
 
 import {el, button, actions, select, labelled, section, line, availableDestinations, categories, shopCategories, feedbackFields} from './field-controls.js?v=20261130-report1';
-import {shiftForm, shiftDraft} from './shift-report.js?v=20261201-pending1';
-import {renderTodayBoard} from './today-board.js?v=20261201-pending1';
+import {shiftForm, shiftDraft} from './shift-report.js?v=20261201-daily1';
+import {renderTodayBoard} from './today-board.js?v=20261201-daily1';
 
 const outcomeLabels = {approach:'Approche seule', qualified:'Échange qualifié', accompanied:'Accompagnement en boutique'};
 
@@ -136,7 +136,7 @@ function journal(session) {
 }
 
 function requestLabel(action) {
-  return ({start: 'Démarrage du shift', open_assignment:'Ouverture du rapport', entry: 'Activité terrain', finish: 'Bilan de fin de shift', submit: 'Réponse au rapport'})[action] || 'Saisie';
+  return ({start: 'Démarrage du shift', open_assignment:'Ouverture du rapport', entry: 'Activité terrain', finish: 'Envoi du rapport', correct_report:'Enregistrement de la correction', submit: 'Réponse au rapport'})[action] || 'Saisie';
 }
 
 const inMemory = new Map();
@@ -156,7 +156,18 @@ function localJournal(key) {
       else sessionStorage.setItem(slot, JSON.stringify(data));
     } catch { /* A restricted browser can still retry during this visit. */ }
   }
-  return {get, put};
+  function findPending(matches) {
+    if(!key)return null;
+    const slots=new Set(inMemory.keys());
+    try {for(let i=0;i<sessionStorage.length;i++)slots.add(sessionStorage.key(i));}catch{}
+    for(const slot of slots) {
+      if(!slot?.startsWith(key+':pending:'))continue;
+      const suffix=slot.slice(key.length+1),request=get(suffix);
+      if(request&&matches(request))return {suffix,request};
+    }
+    return null;
+  }
+  return {get, put, findPending};
 }
 
 function reportHeader(report, preview, onExit) {
@@ -227,12 +238,13 @@ export async function renderTerrain(root, context) {
 
 async function renderAssignedReports(root,context) {
   const {report,preview,api,onExit,selectedPromoter}=context;
+  let previewRows=context.previewRows;
   const host=el('div','terrain');
   host.append(reportHeader(report,preview,onExit));
-  if(preview)host.append(el('p','notice','Aperçu avec des affectations fictives pour tester le formulaire.'));
+  if(preview)host.append(el('p','notice','Aperçu avec des journées et des rapports fictifs. Les saisies et corrections restent dans cet aperçu.'));
   root.replaceChildren(host);
   const live=()=>root.contains(host);
-  const chooseAgain=()=>renderTerrain(root,{...context,selectedPromoter:null});
+  const chooseAgain=()=>renderTerrain(root,{...context,previewRows,selectedPromoter:null});
   if(!selectedPromoter) {
     const card=section('Choisir mon nom');host.append(card);
     const status=line('Chargement des ambassadeurs du planning GI…');status.setAttribute('role','status');card.append(status);
@@ -241,12 +253,12 @@ async function renderAssignedReports(root,context) {
       if(!live())return;
       if(!Array.isArray(roster))throw Error('La liste des ambassadeurs est indisponible.');
       if(!roster.length){status.textContent='Aucun ambassadeur affecté à cette campagne.';card.append(button('Actualiser la liste',chooseAgain));return;}
-      status.textContent='Sélectionne ton nom pour retrouver les rapports à compléter, aujourd’hui et les jours précédents.';
+      status.textContent='Sélectionne ton nom pour compléter tes journées ou corriger un rapport déjà envoyé.';
       const names=new Map();for(const person of roster)names.set(person.name,(names.get(person.name)||0)+1);
       const picker=select(roster.map(person=>({value:person.id,label:names.get(person.name)>1?person.name+' · GI '+person.id:person.name})),'Sélectionner mon nom');
       const next=button('Voir mes rapports',()=>{
         const person=roster.find(item=>String(item.id)===picker.value);if(!person||!live())return;
-        return renderTerrain(root,{...context,selectedPromoter:{id:person.id,name:person.name}});
+        return renderTerrain(root,{...context,previewRows,selectedPromoter:{id:person.id,name:person.name}});
       },'primary');
       next.disabled=true;picker.addEventListener('change',()=>{next.disabled=!picker.value;});
       card.append(labelled('Ambassadeur',picker),actions(next));
@@ -257,34 +269,72 @@ async function renderAssignedReports(root,context) {
   const personApi=(action,input)=>api(action,{...input,promoter_id:person.id});
   const selected=el('div','assigned-promoter');selected.append(el('strong','',person.name),button('Changer d’ambassadeur',chooseAgain));host.append(selected);
   const board=el('div','today-board');host.append(board);
-  let previewRows=context.previewRows;
+  const todayInParis=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   if(preview&&!previewRows) {
-    const now=new Date();
-    const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
-    const date=new Date(today+'T12:00:00Z');date.setUTCDate(date.getUTCDate()-1);
-    previewRows=[{assignment_ref:'preview-today',day:today,state:'todo'},
-      {assignment_ref:'preview-previous',day:date.toISOString().slice(0,10),state:'open'}].map(row=>({
-        ...row,promoter_id:person.id,promoter_name:person.name,terminal:'preview',terminal_label:'Lieu de démonstration',can_open:true
-      }));
+    const today=todayInParis();
+    previewRows=['todo','open','closed'].map((state,index)=>{
+      const date=new Date(today+'T12:00:00Z');date.setUTCDate(date.getUTCDate()-index);
+      const day=date.toISOString().slice(0,10);
+      const locations=[{gi_store_id:null,terminal:'preview',terminal_label:'Lieu de démonstration'}];
+      const segments=[{shift_id:'preview-am',day,start_datetime:'08:00:00',end_datetime:'12:00:00'},
+        {shift_id:'preview-pm',day,start_datetime:'13:00:00',end_datetime:'17:00:00'}];
+      return {assignment_ref:'d:'+day,day,state,promoter_id:person.id,promoter_name:person.name,
+        terminal:'preview',terminal_label:'Lieu de démonstration',locations,segments,day_plan:{day,locations,segments},
+        can_open:state!=='closed',can_edit:state==='closed'};
+    });
   }
   const currentContext={...context,selectedPromoter:person,previewRows};
   const back=()=>renderTerrain(root,currentContext);
   const boardApi=preview?async()=>{
-    const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-    return {today,assignments:previewRows.filter(row=>row.day===today&&row.state!=='closed'),previous:previewRows.filter(row=>row.day<today&&row.state!=='closed')};
+    const today=todayInParis();
+    return {today,assignments:previewRows.filter(row=>row.day===today&&row.state!=='closed'),
+      previous:previewRows.filter(row=>row.day<today&&row.state!=='closed'),
+      completed:previewRows.filter(row=>row.day<=today&&row.state==='closed')};
   }:personApi;
-  return renderTodayBoard(board,{report,api:boardApi,promoter:person,isCurrent:live,onOpen:row=>{
+  function demoSession(row,correcting) {
+    if(!row.previewSession) {
+      let published=null;
+      if(row.state==='closed') {
+        const answers={};
+        for(const field of report.config.fields||[]) {
+          if(!field.required)continue;
+          if(field.options?.length)answers[field.key]=field.type==='multiselect'?[field.options[0].value]:field.options[0].value;
+          else if(field.type==='boolean')answers[field.key]=true;
+        }
+        published={summary:{approached:20,qualified:10,accompanied:0,leaflets:10,
+          needs:report.config.needs?.length?[{need:report.config.needs[0].value,quantity:10}]:[],destinations:[]},answers};
+      }
+      row.previewSession={id:crypto.randomUUID(),config:report.config,assignment_day:row.day,
+        terminal:row.terminal,terminal_label:row.terminal_label,collection_mode:'shift_report',
+        reporting_unit:'day',day_plan:row.day_plan,report_revision:0,status:row.state==='closed'?'closed':'open',
+        draft_rev:0,report_draft:published,entries:[],started_at:new Date().toISOString()};
+      row.session_id=row.previewSession.id;
+    }
+    if(!correcting)return row.previewSession;
+    row.previewCorrection||={...row.previewSession,edit_mode:'correction',draft_rev:0,
+      correction_base_revision:row.previewSession.report_revision,correction_saved:false,
+      report_draft:JSON.parse(JSON.stringify(row.previewSession.report_draft))};
+    return row.previewCorrection;
+  }
+  function openRow(row,correcting=false) {
     if(!live())return;
-    const previewSession=preview?{id:crypto.randomUUID(),config:report.config,assignment_day:row.day,
-      terminal:row.terminal,terminal_label:row.terminal_label,collection_mode:'shift_report',
-      draft_rev:0,report_draft:null,entries:[],started_at:new Date().toISOString()}:undefined;
-    return renderReport(root,{...context,api:personApi,onExit:back,selectedAssignment:row,previewSession,
-      onAssignmentComplete:preview?()=>{const target=previewRows.find(item=>item.assignment_ref===row.assignment_ref);if(target)target.state='closed';}:undefined
+    const target=preview?previewRows.find(item=>item.assignment_ref===row.assignment_ref):row;
+    const previewSession=preview?demoSession(target,correcting):undefined;
+    if(preview&&!correcting)target.state='open';
+    return renderReport(root,{...context,api:personApi,onExit:back,selectedAssignment:target,previewSession,correcting,
+      onAssignmentComplete:preview?({input})=>{
+        target.state='closed';target.can_open=false;target.can_edit=true;
+        target.previewSession={...target.previewSession,status:'closed',
+          report_revision:target.previewSession.report_revision+(correcting?1:0),
+          report_draft:JSON.parse(JSON.stringify({summary:input.summary,answers:input.answers}))};
+        target.previewCorrection=null;
+      }:undefined
     },person,chooseAgain);
-  }});
+  }
+  return renderTodayBoard(board,{report,api:boardApi,promoter:person,isCurrent:live,onOpen:row=>openRow(row),onCorrect:row=>openRow(row,true)});
 }
 
-async function renderReport(root, {api, report, preview = false, previewSession, onExit, ui = {}, selectedAssignment, onAssignmentComplete}, promoter, chooseAgain) {
+async function renderReport(root, {api, report, preview = false, previewSession, onExit, ui = {}, selectedAssignment, onAssignmentComplete, correcting=false}, promoter, chooseAgain) {
   const host = el('div', 'terrain');
   async function leaveTo(destination) {
     if(busy||!live())return;
@@ -294,7 +344,7 @@ async function renderReport(root, {api, report, preview = false, previewSession,
   }
   const leaveReport=()=>leaveTo(onExit);
   const header = reportHeader(report, preview, selectedAssignment&&onExit?leaveReport:onExit);
-  if(selectedAssignment&&onExit)header.querySelector('button').textContent='Mes rapports à compléter';
+  if(selectedAssignment&&onExit)header.querySelector('button').textContent='Mes rapports journaliers';
   let switchPerson;
   if (promoter) {
     const name = el('strong', '', promoter.name);
@@ -312,13 +362,20 @@ async function renderReport(root, {api, report, preview = false, previewSession,
   const identity = ui.storageKey || ui.userId || '';
   const personKey = promoter ? ':promoter:' + promoter.id : '';
   const cache = localJournal(!preview && identity ? 'field-reporting:v1:' + identity + ':' + report.slug + personKey : '');
-  const pendingKey=selectedAssignment?'pending:'+selectedAssignment.assignment_ref:'pending';
+  const pendingKey=selectedAssignment?(correcting?'pending-correction:':'pending:')+selectedAssignment.assignment_ref:'pending';
   let session = preview ? previewSession || null : null, shifts = [], planning = null, screen = 'main', pending = cache.get(pendingKey);
-  const olderRequest=selectedAssignment&&cache.get('pending');
+  const olderRequest=selectedAssignment&&!correcting&&cache.get('pending');
   if(!pending&&olderRequest&&(
     (selectedAssignment.session_id&&olderRequest.input?.session_id===selectedAssignment.session_id)||
     String(olderRequest.input?.shift_id)===selectedAssignment.assignment_ref)) {
     pending=olderRequest;cache.put(pendingKey,pending);cache.put('pending',null);
+  }
+  if(!pending&&selectedAssignment&&!correcting) {
+    const segments=selectedAssignment.day_plan?.segments||selectedAssignment.segments||[];
+    const previous=cache.findPending(request=>
+      (selectedAssignment.session_id&&request.input?.session_id===selectedAssignment.session_id)||
+      (['start','open_assignment'].includes(request.action)&&segments.some(segment=>String(segment.shift_id)===String(request.input?.assignment_ref||request.input?.shift_id))));
+    if(previous){pending=previous.request;cache.put(pendingKey,pending);cache.put(previous.suffix,null);}
   }
   let busy = false, loaded = false, complete = false;
   let comment = '';
@@ -336,16 +393,20 @@ async function renderReport(root, {api, report, preview = false, previewSession,
     try {
       if(!preview&&selectedAssignment) {
         loaded=true;
-        if(pending){
+        if(correcting) {
+          session=await api('edit_report',{session_id:selectedAssignment.session_id});
+          if(!live())return;
+          if(!session||session.edit_mode!=='correction'||session.id!==selectedAssignment.session_id)
+            throw Error('Ce rapport ne peut pas être corrigé. Actualise tes rapports journaliers.');
+        } else if(pending){
           if(selectedAssignment.session_id)session=await api('resume',{slug:report.slug,session_id:selectedAssignment.session_id});
           paint();return;
-        }
-        if(selectedAssignment.session_id) {
+        } else if(selectedAssignment.session_id) {
           session=await api('resume',{slug:report.slug,session_id:selectedAssignment.session_id});
           if(!live())return;
           if(!session) {
-            message.textContent='Ce rapport est déjà envoyé ou indisponible à la saisie. Actualise tes rapports à compléter.';
-            body.replaceChildren(actions(button('Mes rapports à compléter',leaveReport)));return;
+            message.textContent='Ce rapport est déjà envoyé ou indisponible à la saisie. Actualise tes rapports journaliers.';
+            body.replaceChildren(actions(button('Mes rapports journaliers',leaveReport)));return;
           }
           if(session.status==='closed'){session=null;complete=true;comment='Rapport déjà envoyé.';paint();return;}
         } else {
@@ -421,15 +482,15 @@ async function renderReport(root, {api, report, preview = false, previewSession,
         if (session?.id === input.session_id && result && !session.entries.some(row => row.id === result.id)) session.entries.push(result);
         comment = 'Activité enregistrée.'; screen = 'main';
       } else {
-        const previousKey = action === 'finish' ? 'answers:' + input.session_id : 'survey:' + (input.published_version || report.published_version || 1);
+        const previousKey = action === 'finish' || action === 'correct_report' ? 'answers:' + input.session_id : 'survey:' + (input.published_version || report.published_version || 1);
         cache.put(previousKey, null);
-        if (action === 'finish') {
+        if (action === 'finish' || action === 'correct_report') {
           journalDraft?.clear();
-          cache.put('shift-report:' + input.session_id,null);
+          cache.put((action==='correct_report'?'shift-correction:':'shift-report:') + input.session_id,null);
           journalDraft = null;
         }
-        session = null; draft = {}; complete = true;onAssignmentComplete?.();
-        comment = preview ? 'Simulation terminée.' : action === 'finish' && !input.summary ? 'Shift terminé. Le bilan a été enregistré.' : 'Rapport envoyé.';
+        session = null; draft = {}; complete = true;onAssignmentComplete?.({action,input,result});
+        comment = preview ? (action==='correct_report'?'Correction simulée. Aucun rapport réel n’a été modifié.':'Simulation terminée.') : action==='correct_report'?'Correction enregistrée.':action === 'finish' && !input.summary ? 'Shift terminé. Le bilan a été enregistré.' : 'Rapport envoyé.';
       }
       cache.put(pendingKey, null); pending = null;
       busy = false;
@@ -439,8 +500,18 @@ async function renderReport(root, {api, report, preview = false, previewSession,
       const code = Number(err.status);
       if ([400, 403, 404, 409, 422].includes(code)) {
         cache.put(pendingKey, null); pending = null;
-        if (request.action === 'finish') {
+        if (request.action === 'finish' || request.action === 'correct_report') {
           screen = 'finish';
+          // A retry may happen after returning from the board, before a journal exists.
+          // Keep the rejected payload visible instead of replacing it with another version.
+          if(request.input.summary&&session&&!journalDraft) {
+            const correction=request.action==='correct_report';
+            cache.put((correction?'shift-correction:':'shift-report:')+session.id,{
+              data:{summary:request.input.summary,answers:request.input.answers||{}},rev:request.input.draft_rev,
+              ...(correction?{baseRevision:request.input.correction_base_revision}:{})
+            });
+            journalDraft=shiftDraft(session,cache,preview?null:api,live);
+          }
           if (request.input.summary && code === 409) journalDraft?.conflict();
         }
         comment = err.message || 'Vérifie la saisie puis réessaie.';
@@ -618,9 +689,9 @@ async function renderReport(root, {api, report, preview = false, previewSession,
     }
     if (!loaded) return;
     if (complete) {
-      const card = section(preview ? 'Aperçu terminé' : 'Enregistrement confirmé');
-      if(preview)card.append(line('Pour enregistrer un rapport, sélectionne ton nom dans la collecte et ouvre une affectation à compléter.'));
-      card.append(actions(button(selectedAssignment?'Mes rapports à compléter':report.config?.mode === 'shift' ? 'Voir mes créneaux' : 'Nouvelle réponse', () => {
+      const card = section(preview ? 'Aperçu terminé' : correcting?'Correction enregistrée':'Enregistrement confirmé');
+      if(preview)card.append(line('Pour enregistrer un rapport, sélectionne ton nom puis ta journée dans la collecte réelle.'));
+      card.append(actions(button(selectedAssignment?'Mes rapports journaliers':report.config?.mode === 'shift' ? 'Voir mes créneaux' : 'Nouvelle réponse', () => {
         if(selectedAssignment)return leaveReport();
         complete = false; screen = 'main'; comment = ''; load();
       })));
@@ -643,9 +714,9 @@ async function renderReport(root, {api, report, preview = false, previewSession,
       }
       const terminal = session.terminal_label || (effectiveConfig().terminals || []).find(t => t.value === session.terminal)?.label || session.terminal;
       body.replaceChildren(shiftForm(effectiveConfig(),session,terminal,formatDay,journalDraft,
-        payload => send('finish',{session_id:session.id,...payload}), async () => {
+        payload => send(correcting?'correct_report':'finish',{session_id:session.id,...payload,...(correcting?{request_id:crypto.randomUUID()}:{})}), async () => {
           if (!window.confirm('Remplacer le brouillon de cet onglet par la version enregistrée du rapport ?')) return;
-          const current = await api('resume',{slug:report.slug,...(selectedAssignment?{session_id:session.id}:{})});
+          const current = await api(correcting?'edit_report':'resume',correcting?{session_id:session.id,discard_stale:true}:{slug:report.slug,...(selectedAssignment?{session_id:session.id}:{})});
           if (!live()) return;
           journalDraft.clear(); journalDraft = null;
           if (!current || current.id !== session.id) { session=null; complete=!current; await load(); }

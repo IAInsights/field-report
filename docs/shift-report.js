@@ -1,4 +1,5 @@
 import {el, button, actions, select, labelled, line, categories, shopCategories, availableDestinations, feedbackFields} from './field-controls.js?v=20261130-report1';
+import {dailySchedule,dailyPlaces} from './today-board.js?v=20261201-daily1';
 
 const MAX = 2147483647;
 const emptyReport = () => ({summary:{approached:'',qualified:'',accompanied:'',leaflets:'',needs:[],destinations:[]},answers:{}});
@@ -9,10 +10,12 @@ const same = (a,b) => {
   return JSON.stringify(a,sorted) === JSON.stringify(b,sorted);
 };
 
-// A draft revision belongs to a single shift. Serialize writes so a late acknowledgement
+// A draft revision belongs to one report (or its unpublished correction). Serialize writes so a late acknowledgement
 // can never replace edits typed while the preceding request was in flight.
 export function shiftDraft(session, cache, api, live) {
-  const key = 'shift-report:' + session.id;
+  const correcting=session.edit_mode==='correction';
+  const baseRevision=correcting?session.correction_base_revision:undefined;
+  const key = (correcting?'shift-correction:':'shift-report:') + session.id;
   const saved = session.report_draft || emptyReport();
   const local = api && cache.get(key);
   let rev = session.draft_rev || 0;
@@ -26,11 +29,12 @@ export function shiftDraft(session, cache, api, live) {
   data.summary.destinations = Array.isArray(data.summary.destinations)
     ? data.summary.destinations.filter(row=>row && (typeof row.destination==='string' || (row.destination && typeof row.destination==='object'))) : [];
   let dirty = Boolean(local) && !same(data,saved);
-  let conflicted = dirty && local.rev !== rev;
+  let conflicted = Boolean(session.correction_stale) || (dirty && (local.rev !== rev || (correcting && local.baseRevision !== baseRevision)));
   let timer, flight, stopped = false, retryable = false, notify = () => {};
-  let message = conflicted ? 'Une autre version de ce rapport a été enregistrée.' : dirty ? 'Brouillon conservé dans cet onglet.' : session.report_draft ? 'Brouillon enregistré.' : '';
+  const savedMessage=correcting?'Brouillon de correction enregistré.':'Brouillon enregistré.';
+  let message = conflicted ? 'Une autre version de ce rapport a été enregistrée.' : dirty ? 'Brouillon conservé dans cet onglet.' : correcting&&!session.correction_saved?'Version envoyée chargée.':session.report_draft?savedMessage:'';
   const update = text => { message=text; if (live()) notify(); };
-  const persist = () => { if (api) cache.put(key,{data:clone(data),rev}); };
+  const persist = () => { if (api) cache.put(key,{data:clone(data),rev,...(correcting?{baseRevision}:{})}); };
   function conflict() {
     conflicted = true;retryable=false;
     clearTimeout(timer);
@@ -42,7 +46,7 @@ export function shiftDraft(session, cache, api, live) {
   }
   function changed() {
     dirty=true;retryable=false;
-    if (!api) return;
+    if (!api) {session.report_draft=clone(data);return;}
     persist();
     if (!conflicted) update('Modifications en cours d’enregistrement…');
     schedule();
@@ -55,14 +59,16 @@ export function shiftDraft(session, cache, api, live) {
     const expected = rev;
     flight = (async () => {
       try {
-        const result = await api('save_report_draft',{session_id:session.id,draft_rev:expected,...snapshot});
+        const result = await api(correcting?'save_report_correction':'save_report_draft',{
+          session_id:session.id,draft_rev:expected,...(correcting?{correction_base_revision:baseRevision}:{}),...snapshot
+        });
         rev=result.draft_rev;
         dirty=!same(data,snapshot);
         // Another view of the same shift may already own the journal.
         if (live()) {
           if (dirty) persist(); else cache.put(key,null);
         }
-        update(dirty ? 'Modifications en cours d’enregistrement…' : 'Brouillon enregistré.');
+        update(dirty ? 'Modifications en cours d’enregistrement…' : savedMessage);
         if (dirty) schedule();
       } catch (err) {
         if (Number(err.status)===409) conflict();
@@ -72,7 +78,7 @@ export function shiftDraft(session, cache, api, live) {
   }
   if (dirty && !conflicted) schedule();
   return {
-    sessionId:session.id, data,
+    sessionId:session.id, data, correcting, baseRevision,
     get message() {return message;}, get conflicted() {return conflicted;}, get retryable() {return retryable;}, retry:save,
     watch(listener) {notify=listener;listener();},
     changed, conflict,
@@ -87,9 +93,10 @@ export function shiftDraft(session, cache, api, live) {
       clearTimeout(timer);
       if (flight) await flight;
       clearTimeout(timer);
-      if (dirty && !conflicted && !stopped && api) {
+      while (dirty && !conflicted && !stopped && api) {
         save();
         if (flight) await flight;
+        if (retryable) break;
       }
       clearTimeout(timer);
       return !dirty && !conflicted;
@@ -116,18 +123,28 @@ function part(title) {
 }
 
 export function shiftForm(config, session, place, formatDay, journal, submit, reload, {preview=false}={}) {
+  const daily=session.reporting_unit==='day'||Boolean(session.day_plan);
+  const correcting=session.edit_mode==='correction';
+  const activityTitle=daily?'Activité de la journée':'Activité du shift';
   const data = journal.data;
   const summary = data.summary;
   const card = el('section','panel shift-report');
   const header = el('header','shift-report-head');
-  header.append(el('h2','','Rapport de shift'));
-  const context=[session.assignment_day && formatDay(session.assignment_day),place].filter(Boolean);
+  header.append(el('h2','',daily?'Rapport de la journée':'Rapport de shift'));
+  const context=[session.assignment_day && formatDay(session.assignment_day),daily?dailyPlaces(session)||place:place].filter(Boolean);
   if (context.length) header.append(line(context.join(' · ')));
+  const schedule=daily&&dailySchedule(session);
+  if(schedule)header.append(line(schedule));
+  if(daily)header.append(line('Renseigne les totaux de toute la journée, pour l’ensemble des horaires affichés.'));
   card.append(header);
   if (preview) {
-    const notice=el('p','notice','Mode démonstration. Les réponses servent uniquement à tester le formulaire. Choisis ton nom dans la collecte réelle, puis un rapport à compléter pour l’envoyer.');
+    const notice=el('p','notice','Mode démonstration. Les réponses et corrections restent dans cet aperçu. Pour enregistrer un vrai rapport, choisis ton nom puis ta journée dans la collecte.');
     notice.setAttribute('role','note');
     card.append(notice);
+  }
+  if(correcting) {
+    const notice=el('p','notice','Correction d’un rapport envoyé. La date et les lieux sont conservés. Le rapport publié reste inchangé jusqu’à « Enregistrer la correction ».');
+    notice.setAttribute('role','note');card.append(notice);
   }
   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   if (session.assignment_day && session.assignment_day<today) {
@@ -140,7 +157,7 @@ export function shiftForm(config, session, place, formatDay, journal, submit, re
   const error=el('p','notice error');
   error.hidden=true;error.setAttribute('role','alert');
   const change=()=>{error.hidden=true;journal.changed();};
-  const activity=part('Activité du shift');
+  const activity=part(activityTitle);
   const metrics=el('div','report-counts');
   const counts={};
   const countErrors={};
@@ -173,7 +190,7 @@ export function shiftForm(config, session, place, formatDay, journal, submit, re
       if (input.validity?.badInput || (!missing && !validCount(value))) {
         errors[key]='Saisis un nombre entier entre 0 et '+input.max+'.';
       } else if (missing) {
-        if (requireAll) errors[key]='Renseigne les quatre totaux du shift, avec 0 si besoin.';
+        if (requireAll) errors[key]='Renseigne les quatre totaux '+(daily?'de la journée':'du shift')+', avec 0 si besoin.';
       } else if (key==='accompanied' && qualifiedLimit<=approachLimit && value>qualifiedLimit) {
         errors[key]='Les accompagnements dépassent le nombre d’échanges qualifiés ('+qualifiedLimit+' maximum).';
       } else if (key!=='approached' && value>approachLimit) {
@@ -244,7 +261,7 @@ export function shiftForm(config, session, place, formatDay, journal, submit, re
   }
 
   const places=part('Destinations et boutiques');
-  const scoped=availableDestinations(config,session.terminal);
+  const scoped=availableDestinations(config,daily?null:session.terminal);
   const hasStores=scoped.some(item=>item.isStore);
   const table=el('div','report-destinations');
   const editors=[];
@@ -267,9 +284,9 @@ export function shiftForm(config, session, place, formatDay, journal, submit, re
     fillStore.hidden=true;
     let message='';
     if (activityErrors.approached || activityErrors.qualified || activityErrors.accompanied) {
-      message='Corrige les totaux de passagers dans « Activité du shift ».';
+      message='Corrige les totaux de passagers dans « '+activityTitle+' ».';
     } else if (!validCount(target)) {
-      message='Renseigne le nombre de passagers accompagnés dans « Activité du shift ».';
+      message='Renseigne le nombre de passagers accompagnés dans « '+activityTitle+' ».';
     } else if (rows.some((row,i)=>!validCount(numberOrZero(row.accompanied)) || editors[i]?.accompanied.validity?.badInput)) {
       message='Saisis un nombre entier positif ou nul dans « Accompagnements » pour chaque boutique.';
     } else {
@@ -282,7 +299,7 @@ export function shiftForm(config, session, place, formatDay, journal, submit, re
         fillStore.hidden=!(rows.length===1 && isShop(rows[0].destination));
       } else if (left<0) {
         const excess=-left;
-        message=tally+'Retire '+excess+' accompagnement'+(excess===1?'':'s')+' dans les lignes par boutique ou corrige le total du shift.';
+        message=tally+'Retire '+excess+' accompagnement'+(excess===1?'':'s')+' dans les lignes par boutique ou corrige le total '+(daily?'de la journée.':'du shift.');
       } else if (target===0) {
         message='Aucun accompagnement à répartir.';
       } else if (rows.some(row=>row.accompanied>0 && !isShop(row.destination))) {
@@ -344,10 +361,10 @@ export function shiftForm(config, session, place, formatDay, journal, submit, re
   places.append(line('Une recommandation est un conseil donné. Pour un passager conduit sur place, renseigne « Accompagnements » dans la ligne de sa boutique d’arrivée.'),storeBalance,table,actions(add,fillStore));
   form.append(places);
 
-  const qual=part('Observations de fin de shift');
-  const questions=feedbackFields(config,session.terminal,data.answers,change,true);
+  const qual=part(daily?'Observations de la journée':'Observations de fin de shift');
+  const questions=feedbackFields(config,daily?null:session.terminal,data.answers,change,true);
   qual.append(questions.node);form.append(qual);
-  const submitButton=el('button','btn btn-primary',preview?'Terminer l’aperçu':'Envoyer le rapport');submitButton.type='submit';
+  const submitButton=el('button','btn btn-primary',correcting?'Enregistrer la correction':preview?'Terminer l’aperçu':'Envoyer le rapport');submitButton.type='submit';
   const status=el('small','report-save-state');
   const restore=button('Recharger le brouillon enregistré',async()=>{
     try {await reload();} catch(err) {fail(err.message || 'Chargement impossible.');}
@@ -413,7 +430,7 @@ export function shiftForm(config, session, place, formatDay, journal, submit, re
     sending=true;form.inert=true;submitButton.disabled=true;
     try {
       const rev=await journal.prepare();
-      if(rev!==null) submit({draft_rev:rev,summary:output,answers:values});
+      if(rev!==null) submit({draft_rev:rev,...(correcting?{correction_base_revision:journal.baseRevision}:{}),summary:output,answers:values});
     } finally {sending=false;form.inert=false;submitButton.disabled=journal.conflicted;}
   });
   card.append(form);return card;
