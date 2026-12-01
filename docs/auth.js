@@ -53,6 +53,7 @@ const authenticatedRpc=(name,body)=>authenticatedRequest('/rest/v1/rpc/'+name,bo
 export const api=(action,input={})=>authenticatedRpc('field_api',{p_action:action,p_input:input});
 export const manageResults=(action,id=null,input={})=>authenticatedRpc('field_report_results',{p_action:action,p_report_id:id,p_input:input});
 export const testPlanningSql=()=>authenticatedRequest('/functions/v1/field-report-sql-preflight',{action:'test'});
+export const planningSync=(action='status')=>authenticatedRequest('/rest/v1/rpc/field_planning_sync',{p_action:action});
 export const sharedResults=token=>request('/rest/v1/rpc/field_shared_report',{p_token:token});
 export async function logout() {
   try {if(authSession)await request('/auth/v1/logout?scope=local',undefined,authSession.access_token);}finally{clearSession();clearPendingEmail();}

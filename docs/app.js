@@ -1,4 +1,4 @@
-import {api,manageResults,sharedResults,testPlanningSql,session,logout,signInWithPassword,signInFromInput,consumeCallback,pendingEmail,authMessage} from './auth.js?v=20261201-sql-preflight1';
+import {api,manageResults,sharedResults,testPlanningSql,planningSync,session,logout,signInWithPassword,signInFromInput,consumeCallback,pendingEmail,authMessage} from './auth.js?v=20261201-sql-sync1';
 import {promoterListUrl,renderAdmin} from './admin.js?v=20261201-pending1';
 import {renderReports,renderResults} from './results.js?v=20261201-categories1';
 import {appendReceipts} from './receipts.js?v=20261201-categories1';
@@ -39,6 +39,86 @@ function drawNav(){
   }
   nav.append(profile,exit);
 }
+function appendPlanningSync(panel,isCurrent) {
+  const block=node('div','field'),summary=node('p','muted'),frequency=node('p','muted');
+  const message=node('p','notice','Chargement de la dernière actualisation…');
+  message.setAttribute('role','status');message.setAttribute('aria-live','polite');
+  const paris=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',dateStyle:'short',timeStyle:'short'});
+  const number=new Intl.NumberFormat('fr-FR');
+  let monitor=0,pollTimer,deadlineTimer;
+  function stopMonitoring(){monitor++;clearTimeout(pollTimer);clearTimeout(deadlineTimer);}
+  function failure(error,text) {
+    message.className='notice error';
+    message.textContent=error?.status===401?'Ta session a expiré. Reconnecte-toi pour continuer.':error?.status===403?'L’actualisation du planning est réservée au manager.':text;
+    update.disabled=true;verify.hidden=false;verify.disabled=false;block.removeAttribute('aria-busy');
+  }
+  function paint(value) {
+    const states=[null,'queued','running','staged','succeeded','failed','expired'];
+    if(!value||typeof value.ok!=='boolean'||typeof value.running!=='boolean'||typeof value.enabled!=='boolean'||!states.includes(value.last_status))throw Error('Statut indisponible.');
+    verify.hidden=true;update.disabled=value.running;
+    update.textContent=value.running?'Actualisation en cours…':'Actualiser le planning';
+    block.setAttribute('aria-busy',String(value.running));
+    const date=value.last_success_at?new Date(value.last_success_at):null;
+    const hasDate=date&&!Number.isNaN(date.getTime());
+    summary.textContent=hasDate?'Dernière actualisation réussie : '+paris.format(date)+' (heure de Paris).':'Aucune actualisation réussie pour le moment.';
+    const rows=Number(value.row_count),people=Number(value.promoter_count);
+    if(hasDate&&value.row_count!==null&&value.promoter_count!==null&&Number.isSafeInteger(rows)&&rows>=0&&Number.isSafeInteger(people)&&people>=0)summary.textContent+=' '+number.format(rows)+' créneau'+(rows===1?'':'x')+' · '+number.format(people)+' ambassadeur'+(people===1?'':'s')+'.';
+    frequency.textContent=value.schedule_enabled?'Actualisation automatique toutes les heures.':'Actualisation automatique inactive.';
+    message.className=!value.ok||['failed','expired'].includes(value.last_status)?'notice error':'notice';
+    const text=value.running?(value.last_status==='queued'?'Actualisation demandée. Le planning va être récupéré.':'Actualisation du planning en cours…'):value.last_status==='failed'?'La dernière actualisation a échoué. Le dernier planning disponible est conservé.':value.last_status==='expired'?'L’actualisation n’a pas abouti dans le délai prévu. Le dernier planning disponible est conservé.':!value.ok?'L’actualisation est indisponible. Le dernier planning disponible est conservé.':value.last_status==='staged'?'Initialisation en cours. Le nouveau planning attend sa validation.':!value.enabled?'Initialisation du planning en cours.':value.last_status==='succeeded'?'Planning à jour.':'Le planning peut être actualisé.';
+    if(message.textContent!==text)message.textContent=text;
+  }
+  function watch() {
+    stopMonitoring();const current=monitor;
+    deadlineTimer=setTimeout(()=>{
+      if(!isCurrent()||current!==monitor)return;
+      stopMonitoring();
+      message.textContent='L’actualisation est toujours en cours. Vérifie son statut dans quelques instants.';
+      verify.hidden=false;verify.disabled=false;block.removeAttribute('aria-busy');
+    },90000);
+    const tick=async()=>{
+      if(!isCurrent()||current!==monitor){stopMonitoring();return;}
+      try {
+        const value=await planningSync('status');
+        if(!isCurrent()||current!==monitor)return;
+        paint(value);
+        if(value.running)pollTimer=setTimeout(tick,5000);else stopMonitoring();
+      } catch(error) {
+        if(!isCurrent()||current!==monitor)return;
+        stopMonitoring();failure(error,'Le suivi de l’actualisation est indisponible. Le dernier planning disponible est conservé.');
+      }
+    };
+    pollTimer=setTimeout(tick,5000);
+  }
+  async function readStatus() {
+    stopMonitoring();const current=monitor;
+    update.disabled=true;verify.disabled=true;block.setAttribute('aria-busy','true');
+    try {
+      const value=await planningSync('status');
+      if(!isCurrent()||current!==monitor)return;
+      paint(value);if(value.running)watch();
+    } catch(error) {
+      if(isCurrent()&&current===monitor)failure(error,'Le statut du planning est indisponible. Réessaie dans quelques instants.');
+    }
+  }
+  const update=btn('Actualiser le planning',async()=>{
+    if(update.disabled)return;
+    stopMonitoring();const current=monitor;
+    update.disabled=true;verify.hidden=true;block.setAttribute('aria-busy','true');
+    message.className='notice';message.textContent='Demande d’actualisation du planning…';
+    try {
+      const value=await planningSync('run');
+      if(!isCurrent()||current!==monitor)return;
+      paint(value);if(value.running)watch();
+    } catch(error) {
+      if(isCurrent()&&current===monitor)failure(error,'La demande d’actualisation n’a pas pu être confirmée. Vérifie son statut avant de réessayer. Le dernier planning disponible est conservé.');
+    }
+  },'btn primary');
+  const verify=btn('Vérifier le statut',()=>readStatus(),'btn ghost');verify.hidden=true;update.disabled=true;
+  const actions=node('div','actions');actions.append(update,verify);
+  block.append(node('h3','','Actualisation du planning'),summary,frequency,message,actions);panel.append(block);
+  void readStatus();
+}
 function appendSqlPreflight(root,isCurrent) {
   const panel=node('section','admin-panel');
   const status=node('p','notice','Connexion à vérifier.');
@@ -65,7 +145,9 @@ function appendSqlPreflight(root,isCurrent) {
   configure.href='https://supabase.com/dashboard/project/qooytgsjjzvkqaumoqmw/functions/secrets';
   configure.target='_blank';configure.rel='noopener noreferrer';
   const actions=node('div','actions');actions.append(button,configure);
-  panel.append(node('h2','','Connexion au planning SQL'),node('p','','Ce test vérifie l’accès au planning EXTIME. Il ne lance aucune importation.'),status,actions);
+  panel.append(node('h2','','Connexion au planning SQL'));
+  appendPlanningSync(panel,isCurrent);
+  panel.append(node('h3','','Vérification de la connexion'),node('p','','Ce test vérifie l’accès au planning EXTIME. Il ne lance aucune importation.'),status,actions);
   root.append(panel);
 }
 function login(container,initialError=''){
