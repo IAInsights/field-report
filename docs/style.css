@@ -78,3 +78,15 @@
   .topbar .nav-link{font-size:.8rem;width:auto;gap:6px;padding:8px}
   .card-actions>.secondary{flex:1 0 100%}
 }
+.promoter-picker{position:relative;min-width:0;font-weight:400}
+.promoter-picker-trigger{display:flex;align-items:center;gap:12px;min-height:45px;padding:10px 36px 10px 12px;border:1px solid #BFB9BE;border-radius:8px;background:white;cursor:pointer;list-style:none;position:relative}
+.promoter-picker-trigger::-webkit-details-marker{display:none}
+.promoter-picker-trigger:after{content:'';position:absolute;right:15px;width:7px;height:7px;border-right:2px solid #626067;border-bottom:2px solid #626067;transform:rotate(45deg);top:16px}
+.promoter-picker[open] .promoter-picker-trigger:after{transform:rotate(225deg);top:20px}
+.promoter-picker-name{min-width:0;overflow-wrap:anywhere;text-align:left}
+.promoter-picker-list{position:absolute;top:calc(100% + 5px);left:0;right:0;z-index:20;max-height:320px;overflow-y:auto;overscroll-behavior:contain;padding:5px;border:1px solid var(--border);border-radius:10px;background:white;box-shadow:0 8px 24px #1d1d1b24}
+.promoter-picker-option{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:10px 12px;background:white;border:1px solid transparent;border-radius:6px;font-size:.94rem;text-align:left}
+.promoter-picker .is-today{background:#EDF8EF}
+.promoter-today{margin-left:auto;flex-shrink:0;color:#24633B;font-size:.82rem;font-weight:650;white-space:nowrap}
+.promoter-picker-option:hover,.promoter-picker-option:focus-visible{background:#E0F0E5;border-color:#76A687;outline-offset:-3px}
+.promoter-picker-option[aria-selected=true]{border-color:#357A4C}

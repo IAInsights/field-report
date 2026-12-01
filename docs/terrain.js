@@ -3,6 +3,7 @@ import {usesPlanningLocations, planningLocationKey} from './planning.js?v=202611
 import {el, button, actions, select, labelled, section, line, availableDestinations, categories, shopCategories, feedbackFields} from './field-controls.js?v=20261201-observations1';
 import {shiftForm, shiftDraft} from './shift-report.js?v=20261201-observations1';
 import {renderTodayBoard} from './today-board.js?v=20261201-daily1';
+import {promoterPicker} from './promoter-picker.js?v=20261201-green1';
 
 const outcomeLabels = {approach:'Approche seule', qualified:'Échange qualifié', accompanied:'Accompagnement en boutique'};
 
@@ -254,14 +255,14 @@ async function renderAssignedReports(root,context) {
       if(!Array.isArray(roster))throw Error('La liste des ambassadeurs est indisponible.');
       if(!roster.length){status.textContent='Aucun ambassadeur affecté à cette campagne.';card.append(button('Actualiser la liste',chooseAgain));return;}
       status.textContent='Sélectionne ton nom pour compléter tes journées ou corriger un rapport déjà envoyé.';
-      const names=new Map();for(const person of roster)names.set(person.name,(names.get(person.name)||0)+1);
-      const picker=select(roster.map(person=>({value:person.id,label:(names.get(person.name)>1?person.name+' · GI '+person.id:person.name)+(person.working_today===true?' · Aujourd’hui':'')})),'Sélectionner mon nom');
+      const picker=promoterPicker(roster);
       const next=button('Voir mes rapports',()=>{
         const person=roster.find(item=>String(item.id)===picker.value);if(!person||!live())return;
         return renderTerrain(root,{...context,previewRows,selectedPromoter:{id:person.id,name:person.name}});
       },'primary');
       next.disabled=true;picker.addEventListener('change',()=>{next.disabled=!picker.value;});
-      card.append(labelled('Ambassadeur',picker),actions(next));
+      const field=el('div','field');field.append(el('span','field-label','Ambassadeur'),picker);
+      card.append(field,actions(next));
     }catch(err){if(live()){status.textContent=err.message||'La liste des ambassadeurs est indisponible.';card.append(button('Réessayer le chargement',chooseAgain));}}
     return;
   }
