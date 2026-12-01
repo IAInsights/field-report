@@ -2,7 +2,7 @@ import {api,manageResults,sharedResults,session,logout,signInWithPassword,signIn
 import {promoterListUrl,renderAdmin} from './admin.js?v=20261201-pending1';
 import {renderReports,renderResults} from './results.js?v=20261201-categories1';
 import {appendReceipts} from './receipts.js?v=20261201-categories1';
-import {renderTerrain} from './terrain.js?v=20261201-categories1';
+import {renderTerrain} from './terrain.js?v=20261201-observations1';
 import {usesPlanningLocations} from './planning.js?v=20261130-terminals1';
 import {icon} from './icons.js';
 

@@ -1,4 +1,4 @@
-import {el, button, actions, labelled, line, feedbackFields} from './field-controls.js?v=20261130-report1';
+import {el, button, actions, labelled, line, feedbackFields} from './field-controls.js?v=20261201-observations1';
 import {dailySchedule,dailyPlaces} from './today-board.js?v=20261201-daily1';
 
 const MAX = 2147483647;

@@ -1,0 +1,79 @@
+{
+  "mode": "shift",
+  "terminals": [],
+  "destinations": [],
+  "needs": [
+    {"value": "shopping", "label": "Shopping"},
+    {"value": "gifts", "label": "Cadeaux"},
+    {"value": "food", "label": "Restauration"},
+    {"value": "wayfinding", "label": "Orientation"},
+    {"value": "services", "label": "Services"}
+  ],
+  "fields": [
+    {
+      "key": "passenger_receptivity",
+      "label": "Réceptivité des passagers",
+      "type": "radio",
+      "required": true,
+      "options": [
+        {"value": "very_positive", "label": "Très positive"},
+        {"value": "positive", "label": "Positive"},
+        {"value": "mixed", "label": "Mitigée"},
+        {"value": "low", "label": "Faible"}
+      ]
+    },
+    {
+      "key": "passenger_reactions",
+      "label": "Répartition des réactions des passagers",
+      "type": "multiselect",
+      "required": true,
+      "maxChoices": 2,
+      "options": [
+        {"value": "interest", "label": "Intérêt"},
+        {"value": "positive_surprise", "label": "Surprise positive"},
+        {"value": "indifference", "label": "Indifférence"},
+        {"value": "negative", "label": "Réactions négatives"}
+      ]
+    },
+    {
+      "key": "store_reception",
+      "label": "Accueil de l’opération par les enseignes partenaires",
+      "type": "radio",
+      "required": true,
+      "options": [
+        {"value": "very_favorable", "label": "Très favorablement"},
+        {"value": "favorable", "label": "Favorablement"},
+        {"value": "little_interest", "label": "Peu d’intérêt"},
+        {"value": "reluctance", "label": "Réticences"},
+        {"value": "no_feedback", "label": "Pas de retour"}
+      ]
+    },
+    {
+      "key": "main_difficulty",
+      "label": "Challenges principaux",
+      "type": "radio",
+      "required": true,
+      "options": [
+        {"value": "approach", "label": "Difficultés d’approche des passagers"},
+        {"value": "tools", "label": "Manque d’outils (cadeaux, leaflets, etc.)"},
+        {"value": "accompaniment_travel", "label": "Trajets d’accompagnement"},
+        {"value": "other", "label": "Autres"}
+      ]
+    },
+    {
+      "key": "main_difficulty_other",
+      "label": "Précise",
+      "type": "text",
+      "required": true,
+      "maxLength": 200,
+      "visibleWhen": {"field": "main_difficulty", "equals": "other"}
+    },
+    {
+      "key": "improvement",
+      "label": "Commentaire du jour",
+      "type": "textarea",
+      "required": false,
+      "maxLength": 200
+    }
+  ]
+}

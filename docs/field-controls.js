@@ -162,6 +162,13 @@ function fieldError(field, value) {
   if (value === undefined || (typeof value === 'string' && !value.trim())) return field.required ? 'Réponse requise.' : '';
   if (field.maxLength && typeof value === 'string' && value.length > field.maxLength) return 'Réponse trop longue.';
   if (Array.isArray(value) && field.maxChoices && value.length > field.maxChoices) return 'Trop de choix sélectionnés.';
+  if (['radio', 'select'].includes(field.type) && !(field.options || []).some(option => option.value === value)) {
+    return 'Sélectionne à nouveau un choix parmi ceux proposés.';
+  }
+  if (field.type === 'multiselect' && (!Array.isArray(value) || new Set(value).size !== value.length
+    || value.some(answer => !(field.options || []).some(option => option.value === answer)))) {
+    return 'Sélectionne à nouveau tes réponses parmi les choix proposés.';
+  }
   if (numberTypes.has(field.type)) {
     if (!Number.isFinite(value)) return 'Saisis un nombre.';
     if (['quantity','counter'].includes(field.type) && (!Number.isInteger(value) || value < 0)) return 'Saisis un entier positif ou zéro.';
