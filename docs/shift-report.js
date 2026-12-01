@@ -125,9 +125,15 @@ export function shiftForm(config, session, place, formatDay, journal, submit, re
   if (context.length) header.append(line(context.join(' · ')));
   card.append(header);
   if (preview) {
-    const notice=el('p','notice','Mode démonstration. Les réponses servent uniquement à tester le formulaire. Ouvre une affectation dans le planning du jour pour envoyer un rapport.');
+    const notice=el('p','notice','Mode démonstration. Les réponses servent uniquement à tester le formulaire. Choisis ton nom dans la collecte réelle, puis un rapport à compléter pour l’envoyer.');
     notice.setAttribute('role','note');
     card.append(notice);
+  }
+  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  if (session.assignment_day && session.assignment_day<today) {
+    const note=el('p','notice','Rapport d’une journée passée : renseigne les chiffres et les observations de la date indiquée ci-dessus.');
+    note.setAttribute('role','note');
+    card.append(note);
   }
   const form=el('form','shift-report-form');
   form.noValidate=true;
