@@ -3,7 +3,7 @@ import {usesPlanningLocations, planningLocationKey} from './planning.js?v=202611
 import {el, button, actions, select, labelled, section, line, availableDestinations, categories, shopCategories, feedbackFields} from './field-controls.js?v=20261201-observations1';
 import {shiftForm, shiftDraft} from './shift-report.js?v=20261201-observations1';
 import {renderTodayBoard} from './today-board.js?v=20261201-daily1';
-import {promoterPicker} from './promoter-picker.js?v=20261201-green1';
+import {promoterPicker} from './promoter-picker.js?v=20261201-report-status1';
 
 const outcomeLabels = {approach:'Approche seule', qualified:'Échange qualifié', accompanied:'Accompagnement en boutique'};
 
@@ -262,7 +262,9 @@ async function renderAssignedReports(root,context) {
       },'primary');
       next.disabled=true;picker.addEventListener('change',()=>{next.disabled=!picker.value;});
       const field=el('div','field');field.append(el('span','field-label','Ambassadeur'),picker);
-      card.append(field,actions(next));
+      const legend=el('div','promoter-legend');legend.setAttribute('aria-label','Légende des statuts du jour');
+      legend.append(el('span','legend-today','Jaune : prévu aujourd’hui, rapport à envoyer'),el('span','legend-submitted','Vert : rapport envoyé pour aujourd’hui'));
+      card.append(field,legend,actions(next));
     }catch(err){if(live()){status.textContent=err.message||'La liste des ambassadeurs est indisponible.';card.append(button('Réessayer le chargement',chooseAgain));}}
     return;
   }

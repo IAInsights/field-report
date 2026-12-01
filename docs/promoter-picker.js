@@ -7,7 +7,9 @@ export function promoterPicker(roster) {
   trigger.setAttribute('aria-haspopup','listbox');
   trigger.setAttribute('aria-expanded','false');
   const selected=make('span','promoter-picker-name','Sélectionner mon nom');
-  const badge=make('span','promoter-today','Aujourd’hui');badge.hidden=true;
+  const state=person=>person.submitted_today===true?'is-submitted':person.working_today===true?'is-today':'';
+  const stateLabel=person=>person.submitted_today===true?'Rapport envoyé':person.working_today===true?'Prévu aujourd’hui':'';
+  const badge=make('span','promoter-today');badge.hidden=true;
   trigger.append(selected,badge);
   const list=make('div','promoter-picker-list');
   list.id='promoters-'+crypto.randomUUID();list.setAttribute('role','listbox');list.setAttribute('aria-label','Ambassadeurs');
@@ -16,13 +18,14 @@ export function promoterPicker(roster) {
   const names=new Map();for(const person of roster)names.set(person.name,(names.get(person.name)||0)+1);
   const buttons=roster.map(person=>{
     const label=person.name+(names.get(person.name)>1?' · GI '+person.id:'');
-    const option=make('button','promoter-picker-option'+(person.working_today===true?' is-today':''));
+    const option=make('button','promoter-picker-option '+state(person));
     option.type='button';option.tabIndex=-1;option.setAttribute('role','option');option.setAttribute('aria-selected','false');
     option.append(make('span','promoter-picker-name',label));
-    if(person.working_today===true)option.append(make('span','promoter-today','Aujourd’hui'));
+    if(stateLabel(person))option.append(make('span','promoter-today',stateLabel(person)));
     option.addEventListener('click',()=>{
-      root.value=String(person.id);selected.textContent=label;badge.hidden=person.working_today!==true;
-      trigger.classList.toggle('is-today',person.working_today===true);
+      root.value=String(person.id);selected.textContent=label;badge.textContent=stateLabel(person);badge.hidden=!stateLabel(person);
+      trigger.classList.toggle('is-today',state(person)==='is-today');
+      trigger.classList.toggle('is-submitted',state(person)==='is-submitted');
       for(const item of buttons)item.setAttribute('aria-selected',String(item===option));
       root.open=false;trigger.focus();root.dispatchEvent(new Event('change',{bubbles:true}));
     });

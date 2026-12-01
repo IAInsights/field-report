@@ -95,6 +95,22 @@ export function appendReceipts(root,reportId,manage,isCurrent) {
         const data=await manage('submission',reportId,{session_id:meta.id});
         if(!isCurrent())return;
         detail.replaceChildren(data?showReceipt(data):el('p','muted','Cet envoi est indisponible.'));done=true;
+        if(data) {
+          const message=el('p','notice');message.hidden=true;message.setAttribute('role','status');
+          const remove=button('Supprimer le rapport et recommencer',async()=>{
+            if(remove.disabled||!isCurrent())return;
+            if(!window.confirm('Supprimer le rapport du '+day+' — '+(meta.promoter||'Ambassadeur non renseigné')+' ?\n\nSes réponses et KPI seront retirés. La journée pourra être remplie à nouveau. Cette suppression est définitive.'))return;
+            remove.disabled=true;message.hidden=false;message.textContent='Suppression en cours…';
+            try {
+              const result=await manage('delete_submission',reportId,{session_id:meta.id,report_revision:meta.report_revision,confirm_delete:true});
+              if(result?.deleted!==true)throw Error('La suppression n’a pas été confirmée.');
+              if(isCurrent())location.reload();
+            } catch(error) {
+              if(isCurrent()){message.className='notice error';message.textContent=error.message||'Impossible de supprimer le rapport.';remove.disabled=false;}
+            }
+          },'danger');
+          detail.append(remove,message);
+        }
       } catch {if(isCurrent())detail.replaceChildren(el('p','notice error','Impossible de charger cet envoi.'),button('Réessayer',open));}
       finally {pending=false;}
     }
