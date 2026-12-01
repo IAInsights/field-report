@@ -1,7 +1,8 @@
 import {usesPlanningLocations, planningLocationKey} from './planning.js?v=20261130-terminals1';
 
 import {el, button, actions, select, labelled, section, line, availableDestinations, categories, shopCategories, feedbackFields} from './field-controls.js?v=20261130-report1';
-import {shiftForm, shiftDraft} from './shift-report.js?v=20261130-counts1';
+import {shiftForm, shiftDraft} from './shift-report.js?v=20261201-board1';
+import {renderTodayBoard} from './today-board.js?v=20261201-board1';
 
 const outcomeLabels = {approach:'Approche seule', qualified:'Échange qualifié', accompanied:'Accompagnement en boutique'};
 
@@ -135,7 +136,7 @@ function journal(session) {
 }
 
 function requestLabel(action) {
-  return ({start: 'Démarrage du shift', entry: 'Activité terrain', finish: 'Bilan de fin de shift', submit: 'Réponse au rapport'})[action] || 'Saisie';
+  return ({start: 'Démarrage du shift', open_assignment:'Ouverture du rapport', entry: 'Activité terrain', finish: 'Bilan de fin de shift', submit: 'Réponse au rapport'})[action] || 'Saisie';
 }
 
 const inMemory = new Map();
@@ -173,6 +174,29 @@ export async function renderTerrain(root, context) {
   const {report, preview, api, onExit} = context;
   if (preview && context.previewSession && report.slug === 'extime-hospitality') {
     return renderReport(root,context,context.previewPromoter);
+  }
+  if (report.slug === 'extime-hospitality' && report.config?.mode === 'shift') {
+    const host=el('div','terrain');
+    const board=el('div','today-board');
+    host.append(reportHeader(report,preview,onExit));
+    if(preview)host.append(el('p','notice','Aperçu avec une affectation fictive pour tester le formulaire.'));
+    host.append(board);root.replaceChildren(host);
+    const live=()=>root.contains(host);
+    const back=()=>renderTerrain(root,context);
+    const previewDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    const boardApi=preview?async()=>({today:previewDay,previous:[],assignments:[{
+      assignment_ref:'preview',promoter_id:0,promoter_name:'Ambassadeur de démonstration',
+      terminal:'preview',terminal_label:'Lieu de démonstration',day:previewDay,state:'todo',can_open:true
+    }]}):api;
+    return renderTodayBoard(board,{report,api:boardApi,isCurrent:live,onOpen:row=>{
+      if(!live())return;
+      const person={id:row.promoter_id,name:row.promoter_name};
+      const personApi=(action,input)=>api(action,{...input,promoter_id:person.id});
+      const previewSession=preview?{id:crypto.randomUUID(),config:report.config,assignment_day:row.day,
+        terminal:row.terminal,terminal_label:row.terminal_label,collection_mode:'shift_report',
+        draft_rev:0,report_draft:null,entries:[],started_at:new Date().toISOString()}:undefined;
+      return renderReport(root,{...context,api:personApi,onExit:back,selectedAssignment:row,previewSession},person);
+    }});
   }
   if (!(preview ? Array.isArray(report.preview_promoters) : report.select_promoter === true)) {
     return renderReport(root, context);
@@ -224,9 +248,16 @@ export async function renderTerrain(root, context) {
   }
 }
 
-async function renderReport(root, {api, report, preview = false, previewSession, onExit, ui = {}}, promoter, chooseAgain) {
+async function renderReport(root, {api, report, preview = false, previewSession, onExit, ui = {}, selectedAssignment}, promoter, chooseAgain) {
   const host = el('div', 'terrain');
-  const header = reportHeader(report, preview, onExit);
+  async function leaveReport() {
+    if(busy||!live())return;
+    host.inert=true;
+    try {await journalDraft?.flush?.();await onExit();}
+    finally {host.inert=false;}
+  }
+  const header = reportHeader(report, preview, selectedAssignment&&onExit?leaveReport:onExit);
+  if(selectedAssignment&&onExit)header.querySelector('button').textContent='Retour au planning';
   let switchPerson;
   if (promoter) {
     const name = el('strong', '', promoter.name);
@@ -244,7 +275,14 @@ async function renderReport(root, {api, report, preview = false, previewSession,
   const identity = ui.storageKey || ui.userId || '';
   const personKey = promoter ? ':promoter:' + promoter.id : '';
   const cache = localJournal(!preview && identity ? 'field-reporting:v1:' + identity + ':' + report.slug + personKey : '');
-  let session = preview ? previewSession || null : null, shifts = [], planning = null, screen = 'main', pending = cache.get('pending');
+  const pendingKey=selectedAssignment?'pending:'+selectedAssignment.assignment_ref:'pending';
+  let session = preview ? previewSession || null : null, shifts = [], planning = null, screen = 'main', pending = cache.get(pendingKey);
+  const olderRequest=selectedAssignment&&cache.get('pending');
+  if(!pending&&olderRequest&&(
+    (selectedAssignment.session_id&&olderRequest.input?.session_id===selectedAssignment.session_id)||
+    String(olderRequest.input?.shift_id)===selectedAssignment.assignment_ref)) {
+    pending=olderRequest;cache.put(pendingKey,pending);cache.put('pending',null);
+  }
   let busy = false, loaded = false, complete = false;
   let comment = '';
   let journalDraft = null;
@@ -259,7 +297,25 @@ async function renderReport(root, {api, report, preview = false, previewSession,
     if (!live()) return;
     body.replaceChildren(line('Chargement du rapport…'));
     try {
-      if (!preview) session = await api('resume', {slug: report.slug});
+      if(!preview&&selectedAssignment) {
+        loaded=true;
+        if(pending){
+          if(selectedAssignment.session_id)session=await api('resume',{slug:report.slug,session_id:selectedAssignment.session_id});
+          paint();return;
+        }
+        if(selectedAssignment.session_id) {
+          session=await api('resume',{slug:report.slug,session_id:selectedAssignment.session_id});
+          if(!live())return;
+          if(!session) {
+            message.textContent='Ce rapport est déjà envoyé ou indisponible à la saisie. Actualise le planning du jour.';
+            body.replaceChildren(actions(button('Retour au planning',leaveReport)));return;
+          }
+          if(session.status==='closed'){session=null;complete=true;comment='Rapport déjà envoyé.';paint();return;}
+        } else {
+          send('open_assignment',{slug:report.slug,assignment_ref:selectedAssignment.assignment_ref,
+            request_id:crypto.randomUUID()});return;
+        }
+      } else if (!preview) session = await api('resume', {slug: report.slug});
       if (!live()) return;
       if (effectiveConfig().mode === 'shift') {
         if (!session) {
@@ -319,9 +375,11 @@ async function renderReport(root, {api, report, preview = false, previewSession,
     try {
       const {action, input} = request;
       const result = preview ? previewResult(action, input) : await api(action, input);
-      if (action === 'start') {
+      if (action === 'start' || action === 'open_assignment') {
         session = result; session.entries ||= []; screen = 'main'; draft = cache.get(draftKey()) || {};
+        if(selectedAssignment)selectedAssignment.session_id=session.id;
         comment = session.collection_mode === 'shift_report' ? '' : 'Shift démarré.';
+        if(session.status==='closed') {session=null;complete=true;comment='Rapport déjà envoyé.';}
       } else if (action === 'entry') {
         if (session?.id === input.session_id && result && !session.entries.some(row => row.id === result.id)) session.entries.push(result);
         comment = 'Activité enregistrée.'; screen = 'main';
@@ -336,14 +394,14 @@ async function renderReport(root, {api, report, preview = false, previewSession,
         session = null; draft = {}; complete = true;
         comment = preview ? 'Simulation terminée.' : action === 'finish' && !input.summary ? 'Shift terminé. Le bilan a été enregistré.' : 'Rapport envoyé.';
       }
-      cache.put('pending', null); pending = null;
+      cache.put(pendingKey, null); pending = null;
       busy = false;
       paint();
     } catch (err) {
       busy = false;
       const code = Number(err.status);
       if ([400, 403, 404, 409, 422].includes(code)) {
-        cache.put('pending', null); pending = null;
+        cache.put(pendingKey, null); pending = null;
         if (request.action === 'finish') {
           screen = 'finish';
           if (request.input.summary && code === 409) journalDraft?.conflict();
@@ -359,7 +417,7 @@ async function renderReport(root, {api, report, preview = false, previewSession,
   function send(action, input) {
     if (busy || pending || !live()) return;
     pending = {action, input};
-    cache.put('pending', pending);
+    cache.put(pendingKey, pending);
     replay();
   }
 
@@ -524,7 +582,11 @@ async function renderReport(root, {api, report, preview = false, previewSession,
     if (!loaded) return;
     if (complete) {
       const card = section(preview ? 'Aperçu terminé' : 'Enregistrement confirmé');
-      card.append(actions(button(report.config?.mode === 'shift' ? 'Voir mes créneaux' : 'Nouvelle réponse', () => { complete = false; screen = 'main'; comment = ''; load(); })));
+      if(preview)card.append(line('Pour enregistrer un rapport, ouvre ton affectation dans le planning du jour.'));
+      card.append(actions(button(selectedAssignment?'Retour au planning':report.config?.mode === 'shift' ? 'Voir mes créneaux' : 'Nouvelle réponse', () => {
+        if(selectedAssignment)return leaveReport();
+        complete = false; screen = 'main'; comment = ''; load();
+      })));
       body.replaceChildren(card); return;
     }
     if (effectiveConfig().mode !== 'shift') {
@@ -532,7 +594,12 @@ async function renderReport(root, {api, report, preview = false, previewSession,
         send('submit', {slug: report.slug, published_version: report.published_version, request_id: crypto.randomUUID(), answers});
       }, null, false)); return;
     }
-    if (!session) { body.replaceChildren(startCard()); return; }
+    if (!session) {
+      if(selectedAssignment) {
+        body.replaceChildren(actions(button('Actualiser le planning',leaveReport)));return;
+      }
+      body.replaceChildren(startCard()); return;
+    }
     if (isExtime && session.collection_mode === 'shift_report') {
       if (!journalDraft || journalDraft.sessionId !== session.id) {
         journalDraft = shiftDraft(session,cache,preview ? null : api,live);
@@ -541,12 +608,12 @@ async function renderReport(root, {api, report, preview = false, previewSession,
       body.replaceChildren(shiftForm(effectiveConfig(),session,terminal,formatDay,journalDraft,
         payload => send('finish',{session_id:session.id,...payload}), async () => {
           if (!window.confirm('Remplacer le brouillon de cet onglet par la version enregistrée du rapport ?')) return;
-          const current = await api('resume',{slug:report.slug});
+          const current = await api('resume',{slug:report.slug,...(selectedAssignment?{session_id:session.id}:{})});
           if (!live()) return;
           journalDraft.clear(); journalDraft = null;
           if (!current || current.id !== session.id) { session=null; complete=!current; await load(); }
           else { session=current; paint(); }
-        }));
+        },{preview}));
       return;
     }
     if (screen === 'finish') {

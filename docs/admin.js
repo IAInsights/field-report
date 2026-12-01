@@ -116,7 +116,7 @@ function gallery(root, ctx, reports) {
       </div><div class="card-body"><div class="card-heading"><span class="card-type">${modeText(r)}</span>${statePill(r)}</div>
       <h3><button type="button" class="card-title" data-action="edit">${esc(r.title)}</button></h3><p class="slug-label">/${esc(r.slug)}</p>
       <div class="card-meta">${r.config?.fields?.length || 0} question${r.config?.fields?.length===1?'':'s'}${version>0?' · Version '+version:''}</div>
-      <div class="card-actions">${action('edit','Modifier','secondary')}${promoterLink(r)}${iconButton('show','Aperçu du formulaire','eye')}
+      <div class="card-actions">${isPublished(r)?action('collect',r.slug==='extime-hospitality'?'Ouvrir le planning':'Ouvrir le formulaire','primary'):''}${action('edit','Modifier','secondary')}${promoterLink(r)}${iconButton('show','Aperçu du formulaire','eye')}
       ${iconButton('access','Gérer les accès','users')}${iconButton('duplicate','Dupliquer le rapport','copy')}
       ${isPublished(r)?iconButton('share','Copier le lien terrain','link'):''}</div></div></article>`;
     }).join('') || empty(reports.length?'Aucun résultat':'Ton premier rapport',reports.length?'Modifie la recherche ou le filtre.':'Crée un rapport pour commencer la collecte.');
@@ -139,6 +139,7 @@ function gallery(root, ctx, reports) {
     if(!r) return;
     if(key==='edit'||key==='access') return onNavigate(key==='edit'?'editor':'access',r.id);
     if(key==='show') return preview(r);
+    if(key==='collect') return onNavigate('terrain',r.slug);
     if(key==='share') return copyLink(r);
     if(key==='duplicate') {
       const suffix = '-copie';

@@ -83,6 +83,17 @@ export function shiftDraft(session, cache, api, live) {
       if (conflicted) return null;
       return rev;
     },
+    async flush() {
+      clearTimeout(timer);
+      if (flight) await flight;
+      clearTimeout(timer);
+      if (dirty && !conflicted && !stopped && api) {
+        save();
+        if (flight) await flight;
+      }
+      clearTimeout(timer);
+      return !dirty && !conflicted;
+    },
     clear() {stopped=true;clearTimeout(timer);cache.put(key,null);}
   };
 }
@@ -104,7 +115,7 @@ function part(title) {
   return node;
 }
 
-export function shiftForm(config, session, place, formatDay, journal, submit, reload) {
+export function shiftForm(config, session, place, formatDay, journal, submit, reload, {preview=false}={}) {
   const data = journal.data;
   const summary = data.summary;
   const card = el('section','panel shift-report');
@@ -113,6 +124,11 @@ export function shiftForm(config, session, place, formatDay, journal, submit, re
   const context=[session.assignment_day && formatDay(session.assignment_day),place].filter(Boolean);
   if (context.length) header.append(line(context.join(' · ')));
   card.append(header);
+  if (preview) {
+    const notice=el('p','notice','Mode démonstration. Les réponses servent uniquement à tester le formulaire. Ouvre une affectation dans le planning du jour pour envoyer un rapport.');
+    notice.setAttribute('role','note');
+    card.append(notice);
+  }
   const form=el('form','shift-report-form');
   form.noValidate=true;
   const error=el('p','notice error');
@@ -325,7 +341,7 @@ export function shiftForm(config, session, place, formatDay, journal, submit, re
   const qual=part('Observations de fin de shift');
   const questions=feedbackFields(config,session.terminal,data.answers,change,true);
   qual.append(questions.node);form.append(qual);
-  const submitButton=el('button','btn btn-primary','Envoyer le rapport');submitButton.type='submit';
+  const submitButton=el('button','btn btn-primary',preview?'Terminer l’aperçu':'Envoyer le rapport');submitButton.type='submit';
   const status=el('small','report-save-state');
   const restore=button('Recharger le brouillon enregistré',async()=>{
     try {await reload();} catch(err) {fail(err.message || 'Chargement impossible.');}
