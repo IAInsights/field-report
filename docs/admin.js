@@ -319,7 +319,7 @@ function editor(root,ctx,original) {
     target.querySelector('[data-promoter-status]').textContent=status[promoterStatus];
     const list=target.querySelector('ul');
     list.hidden=!promoterRows.length;
-    list.innerHTML=promoterRows.map(p=>`<li><span>${esc(p.name)}</span><small>ID GI ${esc(p.id)}</small></li>`).join('');
+    list.innerHTML=promoterRows.map(p=>`<li><span>${esc(p.name)}${p.working_today===true?' <strong class="status-pill">Aujourd’hui</strong>':''}</span><small>ID GI ${esc(p.id)}</small></li>`).join('');
     target.querySelector('[data-action=refresh-promoters]').disabled=['empty','invalid','loading'].includes(promoterStatus);
   }
   function fetchLocations({refresh=false,delay=0}={}) {

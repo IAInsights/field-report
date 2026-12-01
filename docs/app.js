@@ -1,8 +1,8 @@
 import {api,manageResults,sharedResults,testPlanningSql,planningSync,session,logout,signInWithPassword,signInFromInput,consumeCallback,pendingEmail,authMessage} from './auth.js?v=20261201-sql-sync1';
-import {promoterListUrl,renderAdmin} from './admin.js?v=20261201-pending1';
+import {promoterListUrl,renderAdmin} from './admin.js?v=20261201-promoters-today1';
 import {renderReports,renderResults} from './results.js?v=20261201-categories1';
 import {appendReceipts} from './receipts.js?v=20261201-categories1';
-import {renderTerrain} from './terrain.js?v=20261201-observations1';
+import {renderTerrain} from './terrain.js?v=20261201-promoters-today1';
 import {usesPlanningLocations} from './planning.js?v=20261130-terminals1';
 import {icon} from './icons.js';
 

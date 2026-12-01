@@ -255,7 +255,7 @@ async function renderAssignedReports(root,context) {
       if(!roster.length){status.textContent='Aucun ambassadeur affecté à cette campagne.';card.append(button('Actualiser la liste',chooseAgain));return;}
       status.textContent='Sélectionne ton nom pour compléter tes journées ou corriger un rapport déjà envoyé.';
       const names=new Map();for(const person of roster)names.set(person.name,(names.get(person.name)||0)+1);
-      const picker=select(roster.map(person=>({value:person.id,label:names.get(person.name)>1?person.name+' · GI '+person.id:person.name})),'Sélectionner mon nom');
+      const picker=select(roster.map(person=>({value:person.id,label:(names.get(person.name)>1?person.name+' · GI '+person.id:person.name)+(person.working_today===true?' · Aujourd’hui':'')})),'Sélectionner mon nom');
       const next=button('Voir mes rapports',()=>{
         const person=roster.find(item=>String(item.id)===picker.value);if(!person||!live())return;
         return renderTerrain(root,{...context,previewRows,selectedPromoter:{id:person.id,name:person.name}});
