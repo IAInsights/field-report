@@ -244,25 +244,24 @@ export async function renderResults(root,{load,onBack,isCurrent=()=>true,onLoade
       const activity=panel('Activité des ambassadeurs');
       activity.append(metrics([
         ['Passagers approchés',totals.approached],['Échanges qualifiés',totals.qualified],
-        ['Accompagnés en boutique',totals.accompanied],['Leaflets distribués',totals.leaflets]
+        ['Dont accompagnés',totals.accompanied],['Leaflets distribués',totals.leaflets]
       ]));
       page.append(activity);
-      const split=el('div','result-panel-grid');
       if (totals.approached>=totals.qualified && totals.qualified>=totals.accompanied) {
         const groups=panel('Répartition des passagers');
-        groups.append(ratios([['Approches seules',totals.approached-totals.qualified],['Échanges qualifiés sans accompagnement',totals.qualified-totals.accompanied],['Accompagnés en boutique',totals.accompanied]],Number(totals.approached)));
-        split.append(groups);
+        groups.append(ratios([['Approches seules',totals.approached-totals.qualified],['Échanges qualifiés sans accompagnement',totals.qualified-totals.accompanied],['Dont accompagnés',totals.accompanied]],Number(totals.approached)));
+        page.append(groups);
       }
+      const locations=panel('Destinations clients');
+      if (report.destinations?.length) {
+        locations.append(table('Destinations clients',['Catégorie','Clients accompagnés'],report.destinations.map(row=>[row.label,integer(row.accompanied)])));
+      } else locations.append(el('p','muted','Aucune destination renseignée.'));
+      page.append(locations);
       const needs=panel('Demandes des passagers');
       if (report.needs?.length) {
         needs.append(ratios(report.needs.map(row=>[row.label,row.count]),Number(totals.qualified)));
       } else needs.append(el('p','muted','Aucune demande renseignée.'));
-      split.append(needs);page.append(split);
-      const locations=panel('Destinations et boutiques');
-      if (report.destinations?.length) {
-        locations.append(el('p','muted','Les destinations saisies librement sont regroupées par catégorie.'),table('Destinations et boutiques',['Destination','Recommandations','Accompagnements'],report.destinations.map(row=>[row.label,integer(row.recommended),integer(row.accompanied)])));
-      } else locations.append(el('p','muted','Aucune destination renseignée.'));
-      page.append(locations);
+      page.append(needs);
     }
     if (report.questions?.length) {
       const questions=panel(extime?'Observations de fin de journée':'Réponses au questionnaire');

@@ -1,7 +1,7 @@
 import {usesPlanningLocations, planningLocationKey} from './planning.js?v=20261130-terminals1';
 
 import {el, button, actions, select, labelled, section, line, availableDestinations, categories, shopCategories, feedbackFields} from './field-controls.js?v=20261130-report1';
-import {shiftForm, shiftDraft} from './shift-report.js?v=20261201-daily1';
+import {shiftForm, shiftDraft} from './shift-report.js?v=20261201-categories1';
 import {renderTodayBoard} from './today-board.js?v=20261201-daily1';
 
 const outcomeLabels = {approach:'Approche seule', qualified:'Échange qualifié', accompanied:'Accompagnement en boutique'};

@@ -2,6 +2,7 @@ import {el, button} from './field-controls.js?v=20261130-report1';
 
 const dateFormat=new Intl.DateTimeFormat('fr-FR',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
 const formatNumber=new Intl.NumberFormat('fr-FR');
+const destinationCategories=[['duty_free','Duty Free'],['fashion','Mode'],['relay','Relay'],['food_beverage','Restauration'],['lounge','Lounges'],['other','Autre']];
 function showTable(headers,rows) {
   const wrap=el('div','receipt-table-wrap'),table=el('table','receipt-table');
   const head=table.createTHead().insertRow();
@@ -16,33 +17,49 @@ function showTable(headers,rows) {
 function showReceipt(data) {
   const body=el('div','receipt-body');
   const entries=data.entries||[];
+  const extime=data.kind==='extime';
   const findLabel=(items,key)=>items?.find(o=>o.value===key)?.label||String(key);
   const names=new Map(), needs=new Map();
+  const categories=new Map(destinationCategories.map(([key])=>[key,0]));
+  function tallyCategory(where,visited,explicitCategory) {
+    const key=explicitCategory || (typeof where==='object'?where?.category:data.destinations?.find(d=>d.value===where)?.category);
+    const category=categories.has(key)?key:'other';
+    categories.set(category,categories.get(category)+(Number(visited)||0));
+  }
   function tallyShop(where,rec,visited) {
     if(!where)return;
     const name=typeof where==='object'?where.label:findLabel(data.destinations,where);
     const tally=names.get(name)||[0,0];
-    tally[0]+=rec;tally[1]+=visited;names.set(name,tally);
+    tally[0]+=Number(rec)||0;tally[1]+=Number(visited)||0;names.set(name,tally);
   }
   function tallyNeed(need,n) {if(need)needs.set(need,(needs.get(need)||0)+n);}
   const totals={approached:0,qualified:0,accompanied:0,leaflets:0};
   for(const {metric,data:p} of entries) {
     if(metric==='shift_summary') {
       for(const key of Object.keys(totals))totals[key]+=p[key]||0;
-      for(const row of p.destinations||[])tallyShop(row.destination,row.recommended,row.accompanied);
+      for(const row of p.destinations||[]) {
+        if(extime)tallyCategory(row.destination,row.accompanied,row.category);
+        else tallyShop(row.destination,row.recommended,row.accompanied);
+      }
       for(const row of p.needs||[])tallyNeed(row.need,row.quantity);
     } else if(metric==='contact') {
       totals.approached++;
       if(['qualified','accompanied'].includes(p.outcome))totals.qualified++;
-      if(p.outcome==='accompanied'){totals.accompanied++;tallyShop(p.store,0,1);}
-      for(const dest of p.destinations||[])tallyShop(dest,1,0);
+      if(p.outcome==='accompanied'){totals.accompanied++;if(extime)tallyCategory(p.store,1);else tallyShop(p.store,0,1);}
+      if(!extime)for(const dest of p.destinations||[])tallyShop(dest,1,0);
       tallyNeed(p.need,1);
     } else if(metric==='leaflets')totals.leaflets+=p.quantity;
   }
   if(data.mode==='shift') {
-    body.append(showTable(['Passagers approchés','Échanges qualifiés','Accompagnés','Leaflets'],[Object.values(totals)]));
-    if(needs.size)body.append(showTable(['Demande principale','Passagers'],Array.from(needs,([key,n])=>[findLabel(data.needs,key),n])));
-    if(names.size)body.append(showTable(['Boutique ou lieu','Recommandations','Accompagnements'],Array.from(names,([name,counts])=>[name,...counts])));
+    body.append(showTable(['Passagers approchés','Échanges qualifiés',extime?'Dont accompagnés':'Accompagnés','Leaflets'],[Object.values(totals)]));
+    if(extime) {
+      body.append(el('h3','','Destinations clients'),showTable(['Catégorie','Clients accompagnés'],destinationCategories.map(([key,label])=>[label,categories.get(key)])));
+    }
+    if(needs.size) {
+      if(extime)body.append(el('h3','','Demandes des passagers'));
+      body.append(showTable(['Demande principale','Passagers'],Array.from(needs,([key,n])=>[findLabel(data.needs,key),n])));
+    }
+    if(!extime&&names.size)body.append(showTable(['Boutique ou lieu','Recommandations','Accompagnements'],Array.from(names,([name,counts])=>[name,...counts])));
   }
   const feedback=entries.find(e=>e.metric==='feedback')?.data||{};
   const answers=el('dl','receipt-answers');
