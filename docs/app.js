@@ -1,4 +1,4 @@
-import {api,manageResults,sharedResults,session,logout,signInWithPassword,signInFromInput,consumeCallback,pendingEmail,authMessage} from './auth.js?v=20261130-results1';
+import {api,manageResults,sharedResults,testPlanningSql,session,logout,signInWithPassword,signInFromInput,consumeCallback,pendingEmail,authMessage} from './auth.js?v=20261201-sql-preflight1';
 import {promoterListUrl,renderAdmin} from './admin.js?v=20261201-pending1';
 import {renderReports,renderResults} from './results.js?v=20261201-categories1';
 import {appendReceipts} from './receipts.js?v=20261201-categories1';
@@ -38,6 +38,35 @@ function drawNav(){
     nav.append(reports);
   }
   nav.append(profile,exit);
+}
+function appendSqlPreflight(root,isCurrent) {
+  const panel=node('section','admin-panel');
+  const status=node('p','notice','Connexion à vérifier.');
+  status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+  const button=btn('Tester la connexion SQL',async()=>{
+    if(button.disabled)return;
+    button.disabled=true;panel.setAttribute('aria-busy','true');
+    status.className='notice';status.textContent='Vérification de la connexion et du planning EXTIME…';
+    try {
+      const result=await testPlanningSql();
+      if(!isCurrent())return;
+      const known=['connected','not_configured','timeout','sql_authentication_failed','sql_permission_denied','sql_schema_mismatch','planning_read_failed','connection_failed','driver_unavailable','unexpected_sql_result'];
+      if(!known.includes(result?.status)||typeof result?.message!=='string')throw Error('Réponse indisponible.');
+      status.className=result.ok?'notice':'notice error';status.textContent=result.message;
+    } catch(error) {
+      if(!isCurrent())return;
+      status.className='notice error';
+      status.textContent=error?.status===401?'Ta session a expiré. Reconnecte-toi pour lancer le test.':error?.status===403?'Ce test est réservé au manager du rapport.':'Le test n’a pas pu être lancé. Réessaie dans quelques instants.';
+    } finally {
+      if(isCurrent()){button.disabled=false;panel.removeAttribute('aria-busy');}
+    }
+  });
+  const configure=node('a','btn ghost','Configurer les identifiants');
+  configure.href='https://supabase.com/dashboard/project/qooytgsjjzvkqaumoqmw/functions/secrets';
+  configure.target='_blank';configure.rel='noopener noreferrer';
+  const actions=node('div','actions');actions.append(button,configure);
+  panel.append(node('h2','','Connexion au planning SQL'),node('p','','Ce test vérifie l’accès au planning EXTIME. Il ne lance aucune importation.'),status,actions);
+  root.append(panel);
 }
 function login(container,initialError=''){
   const slug=new URL(location.href).searchParams.get('report');
@@ -200,7 +229,11 @@ async function render(){
       }
       await renderTerrain(terrain,{api,report,preview:false,onExit:()=>go(),ui});
     }
-    else if(me.admin){document.title='Mes rapports · Field Report';focusedSection=await renderAdmin(area,{api,view,id,section:url.hash.slice(1),ui,onNavigate:go,preview,openAccess:r=>go('access',r.id),copyLink});}
+    else if(me.admin){
+      document.title='Mes rapports · Field Report';
+      focusedSection=await renderAdmin(area,{api,view,id,section:url.hash.slice(1),ui,onNavigate:go,preview,openAccess:r=>go('access',r.id),copyLink});
+      if(view==='reports' && me.admin===true && String(me.email||'').trim().toLowerCase()==='ialmeida@globe-groupe.com' && isCurrent() && area.querySelector('.admin-library'))appendSqlPreflight(area,isCurrent);
+    }
     else{document.title='Mes rapports · Field Report';await memberReports(area);}
   }catch(e){if(ix===renderIndex)errorPanel(area,e);}
   if(ix===renderIndex&&!focusedSection)window.scrollTo(0,0);

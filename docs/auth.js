@@ -44,14 +44,15 @@ async function refresh() {
   }
   await refreshing;
 }
-async function authenticatedRpc(name,body) {
+async function authenticatedRequest(path,body) {
   if(!authSession || authSession.expires_at*1000<Date.now()+60000)await refresh();
-  const path='/rest/v1/rpc/'+name;
   try {return await request(path,body,authSession.access_token);}
   catch(error) { if(error.status!==401 || !authSession)throw error; await refresh();return request(path,body,authSession.access_token); }
 }
+const authenticatedRpc=(name,body)=>authenticatedRequest('/rest/v1/rpc/'+name,body);
 export const api=(action,input={})=>authenticatedRpc('field_api',{p_action:action,p_input:input});
 export const manageResults=(action,id=null,input={})=>authenticatedRpc('field_report_results',{p_action:action,p_report_id:id,p_input:input});
+export const testPlanningSql=()=>authenticatedRequest('/functions/v1/field-report-sql-preflight',{action:'test'});
 export const sharedResults=token=>request('/rest/v1/rpc/field_shared_report',{p_token:token});
 export async function logout() {
   try {if(authSession)await request('/auth/v1/logout?scope=local',undefined,authSession.access_token);}finally{clearSession();clearPendingEmail();}
