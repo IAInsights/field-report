@@ -13,6 +13,7 @@ function btn(text,cb,cls='btn secondary'){const b=node('button',cls,text);b.type
 function toast(message){const n=document.getElementById('toast');n.textContent=message;n.hidden=false;clearTimeout(timer);timer=setTimeout(()=>{n.hidden=true;},3500);}
 const ui={icon,toast,get storageKey(){return session()?.user?.id||'';}};
 const actionUrl=(slug)=>{const url=new URL('./',location.href);url.searchParams.set('report',slug);return url;};
+const isPlanningManager=()=>me?.admin===true && String(me.email||'').trim().toLowerCase()==='ialmeida@globe-groupe.com' && session()?.user?.email?.toLowerCase()==='ialmeida@globe-groupe.com';
 async function copyLink(report){
   if(!report.published_version)throw Error('Publie le rapport pour obtenir son lien terrain.');
   const link=actionUrl(report.slug).href;
@@ -37,7 +38,15 @@ function drawNav(){
     if(['rapports','resultats'].includes(new URL(location.href).searchParams.get('view')))reports.setAttribute('aria-current','page');
     nav.append(reports);
   }
-  nav.append(profile,exit);
+  nav.append(profile);
+  if(isPlanningManager()) {
+    const planning=btn('Planning SQL',()=>go('planning'),'nav-link');
+    planning.prepend(icon('grid',17));planning.title='Connexion et actualisation du planning SQL';
+    planning.setAttribute('aria-label','Planning SQL');
+    if(new URL(location.href).searchParams.get('view')==='planning')planning.setAttribute('aria-current','page');
+    nav.append(planning);
+  }
+  nav.append(exit);
 }
 function appendPlanningSync(panel,isCurrent) {
   const block=node('div','field'),summary=node('p','muted'),frequency=node('p','muted');
@@ -281,7 +290,17 @@ async function render(){
   try {
     me=await api('me');if(ix!==renderIndex)return;drawNav();
     const slug=url.searchParams.get('report'),id=url.searchParams.get('id');
-    if(view==='rapports'||view==='resultats'){
+    if(view==='planning'){
+      document.title='Planning SQL · Field Report';
+      area.replaceChildren();
+      if(isPlanningManager()) {
+        area.append(node('p','eyebrow','Administration'),node('h1','','Planning SQL'),node('p','planning-intro muted','Consulte la dernière actualisation du planning EXTIME et vérifie la connexion.'));
+        appendSqlPreflight(area,isCurrent);
+      } else {
+        area.append(node('p','notice','La connexion au planning SQL est réservée au manager.'),btn('Mes rapports',()=>go()));
+      }
+    }
+    else if(view==='rapports'||view==='resultats'){
       document.title='Rapports · Field Report';
       if(!me.admin||session()?.user?.email?.toLowerCase()!=='ialmeida@globe-groupe.com') {
         area.replaceChildren(node('p','notice','La consultation des rapports reçus est réservée au manager.'),btn('Mes formulaires',()=>go()));
@@ -314,7 +333,6 @@ async function render(){
     else if(me.admin){
       document.title='Mes rapports · Field Report';
       focusedSection=await renderAdmin(area,{api,view,id,section:url.hash.slice(1),ui,onNavigate:go,preview,openAccess:r=>go('access',r.id),copyLink});
-      if(view==='reports' && me.admin===true && String(me.email||'').trim().toLowerCase()==='ialmeida@globe-groupe.com' && isCurrent() && area.querySelector('.admin-library'))appendSqlPreflight(area,isCurrent);
     }
     else{document.title='Mes rapports · Field Report';await memberReports(area);}
   }catch(e){if(ix===renderIndex)errorPanel(area,e);}

@@ -58,3 +58,23 @@
   .report-counts .field{grid-template-rows:1fr auto}
   .report-counts,.report-needs,.report-destination-volumes{font-variant-numeric:tabular-nums}
 }
+
+/* Report actions stay inside the card at laptop and mobile widths. */
+.card-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.card-actions>.btn{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.card-actions>.btn:first-child{margin-right:0}
+.card-actions>[data-action=collect]{flex:1 0 100%}
+.card-actions>.icon-btn{flex:0 0 42px;min-height:42px;padding:10px}
+.card-actions>.secondary{flex:1 1 auto}
+.planning-intro{margin:14px 0 26px}
+.nav-link[aria-current=page]{background:var(--light);color:var(--brand-strong)}
+@media(max-width:1100px){.profile-name{display:none}}
+@media(max-width:800px){
+  .topbar{height:auto;min-height:66px;flex-wrap:wrap;padding-top:12px;padding-bottom:12px}
+  .topbar-actions{flex-wrap:wrap;justify-content:flex-end;max-width:100%}
+}
+@media(max-width:570px){
+  .topbar-actions{width:100%;justify-content:flex-end}
+  .topbar .nav-link{font-size:.8rem;width:auto;gap:6px;padding:8px}
+  .card-actions>.secondary{flex:1 0 100%}
+}
