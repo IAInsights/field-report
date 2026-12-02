@@ -6,7 +6,7 @@ export function promoterPicker(roster) {
   trigger.setAttribute('aria-label','Ambassadeur');
   trigger.setAttribute('aria-haspopup','listbox');
   trigger.setAttribute('aria-expanded','false');
-  const selected=make('span','promoter-picker-name','Sélectionner mon nom');
+  const selected=make('span','promoter-picker-name','Choisir Nom');
   const state=person=>person.submitted_today===true?'is-submitted':person.working_today===true?'is-today':'';
   const stateLabel=person=>person.submitted_today===true?'Rapport envoyé':person.working_today===true?'Prévu aujourd’hui':'';
   const badge=make('span','promoter-today');badge.hidden=true;
