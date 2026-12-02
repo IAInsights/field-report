@@ -3,7 +3,7 @@ import {usesPlanningLocations, planningLocationKey} from './planning.js?v=202611
 import {el, button, actions, select, labelled, section, line, availableDestinations, categories, shopCategories, feedbackFields} from './field-controls.js?v=20261201-observations1';
 import {shiftForm, shiftDraft} from './shift-report.js?v=20261201-observations1';
 import {renderTodayBoard} from './today-board.js?v=20261201-daily1';
-import {promoterPicker} from './promoter-picker.js?v=20261202-promoter-search1';
+import {promoterPicker} from './promoter-picker.js?v=20261202-mobile-ui1';
 
 const outcomeLabels = {approach:'Approche seule', qualified:'Échange qualifié', accompanied:'Accompagnement en boutique'};
 
@@ -247,24 +247,68 @@ async function renderAssignedReports(root,context) {
   const live=()=>root.contains(host);
   const chooseAgain=()=>renderTerrain(root,{...context,previewRows,selectedPromoter:null});
   if(!selectedPromoter) {
-    const card=section('Choisir mon nom');host.append(card);
+    const card=el('section','panel promoter-entry');host.append(card);
     const status=line('Chargement des ambassadeurs du planning GI…');status.setAttribute('role','status');card.append(status);
     try {
       const roster=preview?[{id:0,name:'Ambassadeur de démonstration'}]:await api('campaign_promoters',{slug:report.slug});
       if(!live())return;
       if(!Array.isArray(roster))throw Error('La liste des ambassadeurs est indisponible.');
       if(!roster.length){status.textContent='Aucun ambassadeur affecté à cette campagne.';card.append(button('Actualiser la liste',chooseAgain));return;}
-      status.textContent='Sélectionne ton nom pour compléter tes journées ou corriger un rapport déjà envoyé.';
+      status.textContent='Sélectionne ton nom pour accéder à tes rapports.';status.classList.add('promoter-entry-help');
       const picker=promoterPicker(roster);
-      const next=button('Voir mes rapports',()=>{
+      const next=button('Faire / Consulter mes rapports',()=>{
         const person=roster.find(item=>String(item.id)===picker.value);if(!person||!live())return;
         return renderTerrain(root,{...context,previewRows,selectedPromoter:{id:person.id,name:person.name}});
       },'primary');
       next.disabled=true;picker.addEventListener('change',()=>{next.disabled=!picker.value;});
-      const field=el('div','field');field.append(el('span','field-label','Ambassadeur'),picker);
+      const field=el('div','field');field.append(picker);
       const legend=el('div','promoter-legend');legend.setAttribute('aria-label','Légende des statuts du jour');
       legend.append(el('span','legend-today','Jaune : prévu aujourd’hui, rapport à envoyer'),el('span','legend-submitted','Vert : rapport envoyé pour aujourd’hui'));
-      card.append(field,legend,actions(next));
+      card.replaceChildren(field,status,legend,actions(next));
+      const missing=el('section','missing-reports');
+      const heading=el('div','missing-reports-heading');
+      const count=el('span','missing-reports-count');
+      heading.append(el('h3','','Rapports non réalisés'),count);
+      const message=line('Chargement des rapports non réalisés…');message.setAttribute('role','status');
+      const list=el('div','missing-reports-list');
+      missing.append(heading,message,list);card.append(missing);
+      const pending=[];let failures=0,cursor=0;
+      const collect=(person,data)=>{
+        if(!data?.today||!Array.isArray(data.assignments)||!Array.isArray(data.previous))throw Error('Planning incomplet');
+        const seen=new Set();
+        for(const row of [...data.assignments,...data.previous]){
+          if(String(row.promoter_id)!==String(person.id)||!['todo','open'].includes(row.state)||!row.day||row.day>data.today||seen.has(row.day))continue;
+          seen.add(row.day);pending.push({name:person.name,day:row.day,state:row.state});
+        }
+      };
+      if(preview){
+        if(previewRows){
+          for(const person of roster)collect(person,{today:new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),assignments:previewRows,previous:[]});
+        }else{
+          const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+          pending.push({name:roster[0].name,day:today,state:'todo'});
+        }
+      }else{
+        const worker=async()=>{
+          while(live()&&cursor<roster.length){
+            const person=roster[cursor++];
+            try{collect(person,await api('daily_assignments',{slug:report.slug,promoter_id:person.id}));}
+            catch{failures++;}
+          }
+        };
+        await Promise.all(Array.from({length:Math.min(4,roster.length)},worker));
+      }
+      if(!live())return;
+      pending.sort((a,b)=>b.day.localeCompare(a.day)||a.name.localeCompare(b.name,'fr'));
+      count.textContent=String(pending.length)+(failures?'+':'');
+      message.textContent=failures?'Liste partielle : certains rapports sont indisponibles.':pending.length?'':'Tous les rapports prévus sont envoyés.';
+      message.hidden=!message.textContent;
+      for(const row of pending){
+        const item=el('div','missing-report-row'),info=el('div');
+        info.append(el('strong','',row.name),el('small','muted',formatDay(row.day)));
+        item.append(info,el('span','missing-report-state',row.state==='open'?'En cours':'À compléter'));list.append(item);
+      }
+      if(failures)missing.append(button('Actualiser la liste',chooseAgain));
     }catch(err){if(live()){status.textContent=err.message||'La liste des ambassadeurs est indisponible.';card.append(button('Réessayer le chargement',chooseAgain));}}
     return;
   }
