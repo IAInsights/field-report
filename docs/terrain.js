@@ -3,7 +3,7 @@ import {usesPlanningLocations, planningLocationKey} from './planning.js?v=202611
 import {el, button, actions, select, labelled, section, line, availableDestinations, categories, shopCategories, feedbackFields} from './field-controls.js?v=20261201-observations1';
 import {shiftForm, shiftDraft} from './shift-report.js?v=20261201-observations1';
 import {renderTodayBoard} from './today-board.js?v=20261201-daily1';
-import {promoterPicker} from './promoter-picker.js?v=20261201-report-status1';
+import {promoterPicker} from './promoter-picker.js?v=20261202-promoter-search1';
 
 const outcomeLabels = {approach:'Approche seule', qualified:'Échange qualifié', accompanied:'Accompagnement en boutique'};
 
