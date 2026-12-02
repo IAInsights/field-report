@@ -101,3 +101,13 @@
 .legend-submitted{background:#EDF8EF;color:#24633B}
 .btn-danger{color:#9b352c;border-color:#e8c6c0;background:white;margin:12px 0}
 .btn-danger:hover{background:#fff1ed}
+/* Compact mobile member header and pending daily reports. */
+@media(max-width:570px){
+  .topbar:has(.member-nav){flex-wrap:nowrap;gap:8px;min-height:62px;height:62px;padding:0 15px}
+  .topbar .member-nav{width:auto;flex-wrap:nowrap;gap:0;margin-left:auto}
+  .member-nav .nav-link,.member-nav .profile-chip{display:none}
+  .topbar:has(.member-nav) .brand{min-width:0;gap:8px;font-size:clamp(.95rem,4.5vw,1.2rem)}
+  .topbar:has(.member-nav) .brand img{width:76px}
+  .topbar:has(.member-nav) .brand span{padding-left:8px}
+}
+.promoter-entry>.field{margin:0}.promoter-entry>.promoter-entry-help{font-size:.86rem;margin:7px 0 12px}.missing-reports{border-top:1px solid var(--border);padding-top:16px;margin-top:20px}.missing-reports-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.missing-reports-count{font-size:.85rem;font-weight:700;color:#775B12;background:#FFF8D8;border-radius:8px;padding:3px 9px}.missing-reports-count:empty{display:none}.missing-reports-list{display:grid;gap:7px;margin-top:12px}.missing-report-row{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--light);border-radius:8px;padding:10px 12px}.missing-report-row>div{min-width:0;overflow-wrap:anywhere}.missing-report-row small{display:block;font-size:.78rem}.missing-report-state{font-size:.78rem;color:#775B12;flex-shrink:0}.missing-reports>p{font-size:.85rem}
