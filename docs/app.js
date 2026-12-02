@@ -2,7 +2,7 @@ import {api,manageResults,sharedResults,testPlanningSql,planningSync,session,log
 import {promoterListUrl,renderAdmin} from './admin.js?v=20261201-report-status1';
 import {renderReports,renderResults} from './results.js?v=20261201-categories1';
 import {appendReceipts} from './receipts.js?v=20261201-report-status1';
-import {renderTerrain} from './terrain.js?v=20261202-promoter-search1';
+import {renderTerrain} from './terrain.js?v=20261202-mobile-ui1';
 import {usesPlanningLocations} from './planning.js?v=20261130-terminals1';
 import {icon} from './icons.js';
 
@@ -27,7 +27,7 @@ function clientUrl(token) {
   return url.href;
 }
 function drawNav(){
-  nav.replaceChildren();if(!session())return;
+  nav.replaceChildren();nav.classList.toggle('member-nav',!me?.admin);if(!session())return;
   const email=session().user.email||'';const home=btn(me?.admin?'Formulaires':'Mes rapports',()=>go(),'nav-link');
   home.prepend(icon('grid',17));const profile=node('span','profile-chip');profile.title=email;const initials=(email.split('@')[0]||'').slice(0,2).toUpperCase();profile.append(node('span','avatar',initials),node('span','profile-name',email));
   const exit=btn('',async()=>{try{await logout();}catch{ /* local session already cleared */ }me=null;void render();},'nav-icon');
