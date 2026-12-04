@@ -111,3 +111,9 @@
   .topbar:has(.member-nav) .brand span{padding-left:8px}
 }
 .promoter-entry>.field{margin:0}.promoter-entry>.promoter-entry-help{font-size:.86rem;margin:7px 0 12px}.missing-reports{border-top:1px solid var(--border);padding-top:16px;margin-top:20px}.missing-reports-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.missing-reports-count{font-size:.85rem;font-weight:700;color:#775B12;background:#FFF8D8;border-radius:8px;padding:3px 9px}.missing-reports-count:empty{display:none}.missing-reports-list{display:grid;gap:7px;margin-top:12px}.missing-report-row{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--light);border-radius:8px;padding:10px 12px}.missing-report-row>div{min-width:0;overflow-wrap:anywhere}.missing-report-row small{display:block;font-size:.78rem}.missing-report-state{font-size:.78rem;color:#775B12;flex-shrink:0}.missing-reports>p{font-size:.85rem}
+
+/* Promoter landing page */
+.workspace.member-reports{padding-top:18px}
+.member-reports-title{font-size:clamp(1.5rem,3vw,2rem);line-height:1.15;letter-spacing:-.035em;margin-bottom:20px}
+.report-availability{font-size:.9rem;overflow-wrap:anywhere}
+.report-availability-status{font-size:.85rem;font-weight:650;color:var(--brand-strong)}

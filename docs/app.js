@@ -272,10 +272,16 @@ async function previewShiftReport(root, report) {
 }
 async function memberReports(root){
   const rows=await api('reports');if(!root.isConnected)return;
-  root.replaceChildren(node('p','eyebrow','Ambassador area'),node('h1','','My reports'));
+  root.classList.add('member-reports');
+  root.replaceChildren(node('h1','member-reports-title','My reports'));
   const grid=node('div','report-grid');
   for(const r of rows){const c=node('article','admin-panel'),open=btn('Open report',()=>go('terrain',r.slug),'btn primary');c.append(icon('clipboard-list',25),node('h2','',r.title));
-    if(r.available_now===false){open.disabled=true;open.textContent='Unavailable';c.append(node('p','muted','Available '+(r.available_from?'from '+r.available_from:'')+(r.available_to?' until '+r.available_to:'')));}
+    const period=r.available_from && r.available_to ? `Available from ${r.available_from} until ${r.available_to}`
+      : r.available_from ? `Available from ${r.available_from} · No end date`
+      : r.available_to ? `Available until ${r.available_to} · No start date`
+      : 'Always available · No date restrictions';
+    c.append(node('p','report-availability muted',period));
+    if(r.available_now===false){open.disabled=true;open.textContent='Unavailable';c.append(node('p','report-availability-status','Currently unavailable'));}
     c.append(open);grid.append(c);}
   const photos=node('article','admin-panel');photos.append(icon('upload',25),node('h2','','Pictures'),btn('Add photos',()=>go('photos'),'btn primary'));grid.append(photos);root.append(grid);
   if(!rows.length)root.append(node('p','empty-state','No reports assigned to this account. Contact your operation manager for access.'));
