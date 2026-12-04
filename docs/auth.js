@@ -55,6 +55,20 @@ export const manageResults=(action,id=null,input={})=>authenticatedRpc('field_re
 export const testPlanningSql=()=>authenticatedRequest('/functions/v1/field-report-sql-preflight',{action:'test'});
 export const planningSync=(action='status')=>authenticatedRequest('/rest/v1/rpc/field_planning_sync',{p_action:action});
 export const sharedResults=token=>request('/rest/v1/rpc/field_shared_report',{p_token:token});
+export const photoContext=()=>authenticatedRequest('/rest/v1/rpc/field_photo_context',{});
+export async function uploadPhotos(form) {
+  if(!authSession || authSession.expires_at*1000<Date.now()+60000)await refresh();
+  const send=async()=>{
+    const response=await fetch(SUPABASE_URL+'/functions/v1/field-report-photos',{
+      method:'POST',headers:{apikey:PUBLISHABLE_KEY,Authorization:'Bearer '+authSession.access_token},
+      body:form,cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(180000)
+    });
+    const data=await response.json().catch(()=>null);
+    if(!response.ok){const error=Error(data?.message||'Envoi interrompu. Garde cet onglet ouvert et réessaie.');error.status=response.status;throw error;}
+    return data;
+  };
+  try{return await send();}catch(error){if(error.status!==401||!authSession)throw error;await refresh();return send();}
+}
 export async function logout() {
   try {if(authSession)await request('/auth/v1/logout?scope=local',undefined,authSession.access_token);}finally{clearSession();clearPendingEmail();}
 }
