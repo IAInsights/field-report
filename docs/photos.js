@@ -48,7 +48,7 @@ export function clearPhotoDraft() {
   for(const p of draft?.photos||[])URL.revokeObjectURL(p.preview);
   draft=null;
 }
-export async function renderPhotos(root,{load,upload,userId,isCurrent=()=>true}) {
+export async function renderPhotos(root,{load,upload,userId,isCurrent=()=>true,onHome=()=>{}}) {
   if(draft?.userId!==userId)clearPhotoDraft();
   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   draft ||= {userId,photos:[],date:today,agencyId:'',sectorId:'',storeId:'',promoterId:'',brandId:'',comments:'',retry:null,busy:false};
@@ -120,17 +120,52 @@ export async function renderPhotos(root,{load,upload,userId,isCurrent=()=>true})
   updateScope();sector.value=saved.sector;updateScope();store.value=saved.store;updateScope();
   state.refresh=()=>{if(isCurrent()){paintPhotos();status.textContent=state.message||(state.busy?'Uploading…':state.retry?'Upload not confirmed: retry the same upload.':'Complete the details, then add your photos.');}};
   state.refresh();
+  function showRecap(recap){
+    if(!isCurrent())return;
+    form.hidden=true;
+    status.textContent='Photos saved. They are available in galleries and reporting.';
+    const panel=el('section','photo-recap'),heading=el('h2','','Photos saved'),details=el('dl','photo-recap-details');
+    heading.tabIndex=-1;
+    for(const [label,value] of recap.details)details.append(el('dt','',label),el('dd','',value));
+    const captions=el('ul');
+    for(const photo of recap.photos)captions.append(el('li','',photo));
+    const countdown=el('p','muted');
+    const deadline=Date.now()+8000;
+    let timer,finished=false;
+    function stop(){finished=true;clearTimeout(timer);}
+    const more=button('Yes, add more photos',()=>{
+      if(finished||!isCurrent())return;
+      stop();panel.remove();form.hidden=false;
+      state.message=status.textContent='Filters kept. Choose your next photos.';
+      files.focus();
+    });
+    const home=button('Back to home',()=>{if(finished||!isCurrent())return;stop();onHome();});
+    function tick(){
+      if(finished)return;
+      if(!isCurrent()){stop();return;}
+      const seconds=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+      countdown.textContent='Returning to home in '+seconds+' second'+(seconds===1?'':'s')+'…';
+      if(!seconds){stop();onHome();return;}
+      timer=setTimeout(tick,250);
+    }
+    panel.append(heading,details,captions,el('p','','Would you like to add more photos?'),more,home,countdown);
+    host.append(panel);heading.focus();tick();
+  }
   form.onsubmit=async event=>{
     event.preventDefault();if(state.busy||!state.photos.length)return;
     if(!state.retry&&(!form.reportValidity()||(!state.agencyId||![sector,store,promoter,brand].every(input=>input.value)))){status.textContent='Select the promoter, brand, sector and store.';return;}
+    let recap;
     state.busy=true;lock();state.message=status.textContent='Preparing and uploading photos…';
     try {
       if(!state.retry)state.retry={request_id:crypto.randomUUID(),details:{date:date.value,agency_id:Number(state.agencyId),sector_id:Number(sector.value),store_id:Number(store.value),promoter_id:Number(promoter.value),brand_id:Number(brand.value),comments:comments.value.trim()},photos:await photoManifest(state.photos,brand.value)};
       const data=new FormData();data.set('submission',JSON.stringify(state.retry));for(const p of state.photos)data.set(p.id,p.file,p.file.name);
       const result=await upload(data);
       if(!Array.isArray(result?.pictures)||result.pictures.length!==state.photos.length)throw Error('Incomplete confirmation. Retry the same upload.');
-      state.retry=null;resetSelection();state.message='Photos saved. They are available in galleries and reporting.';
+      const selectedText=select=>select.selectedOptions[0]?.textContent||select.value;
+      recap={details:[['Photos',String(state.photos.length)],['Promoter',selectedText(promoter)],['Brand',selectedText(brand)],['Sector',selectedText(sector)],['Store',selectedText(store)],['Date',date.value]],photos:state.photos.map(p=>p.file.name+' · '+(p.label.selectedOptions[0]?.textContent||p.label.value))};
+      if(comments.value.trim())recap.details.push(['Comments',comments.value.trim()]);
+      state.retry=null;resetSelection();state.comments='';comments.value='';files.value='';state.message='Photos saved. They are available in galleries and reporting.';
     }catch(error){state.message=error.message||'Upload interrupted. Keep this tab open and retry.';}
-    finally{state.busy=false;state.refresh?.();}
+    finally{state.busy=false;state.refresh?.();if(recap)showRecap(recap);}
   };
 }
