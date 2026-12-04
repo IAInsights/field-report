@@ -61,12 +61,12 @@ try{
  assert.equal(await page.getByLabel('Rapport et journée').count(),0);
  await page.getByLabel('Date',{exact:true}).fill('2026-11-30');
  assert.equal(await control('Sector').isEnabled(),false);
- assert.equal(await control('Promoter').isEnabled(),false);
- assert.equal(await page.getByRole('searchbox').count(),0);
- await choose('Agency','5');
  assert.equal(await control('Promoter').isEnabled(),true);
- assert.deepEqual(await native('Promoter').locator('option').allTextContents(),['Select a promoter','Jane Doe · #98','Jane Doe · #99','Ouest Personne']);
- await choose('Promoter','99');await choose('Sector','11');await choose('Store','32465');await choose('Brand','574');
+ assert.equal(await page.getByRole('searchbox').count(),0);
+ assert.equal(await control('Agency').count(),0);
+ assert.equal(await control('Promoter').isEnabled(),true);
+ assert.deepEqual(await native('Promoter').locator('option').allTextContents(),['Select a promoter','Autre Personne','Jane Doe · #98','Jane Doe · #99','Ouest Personne']);
+ await choose('Promoter','99');await choose('Brand','574');await choose('Sector','11');await choose('Store','32465');
  await page.getByLabel('Comments',{exact:true}).fill('Commentaires test\nDeuxième ligne');
  assert.equal(await page.getByLabel('Prendre une photo',{exact:true}).count(),0);
  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jmZkAAAAASUVORK5CYII=','base64');
@@ -78,7 +78,7 @@ try{
  assert.equal(await native('Caption').evaluate(el=>el.value),'Stand');
  await choose('Caption','Competiton');
  // Search exists only inside the currently open popup, for every field.
- for(const [label,query] of [['Agency','agence fr'],['Sector','nôrd'],['Store','fictive'],['Promoter','jane'],['Brand','marque'],['Caption','compét']]){
+ for(const [label,query] of [['Sector','nôrd'],['Store','fictive'],['Promoter','jane'],['Brand','marque'],['Caption','compét']]){
   assert.equal(await search(label).isVisible(),false);
   await control(label).click();
   assert.equal(await control(label).getAttribute('aria-expanded'),'true');
@@ -106,17 +106,17 @@ try{
  await control('Brand').click();await page.getByRole('heading',{name:'Add photos'}).click();
  assert.equal(await page.getByRole('searchbox').count(),0);
  // Tab leaves the popup without selecting a new value or trapping focus.
- await control('Agency').click();await search('Agency').press('Tab');
- assert.equal(await control('Agency').getAttribute('aria-expanded'),'false');
+ await control('Promoter').click();await search('Promoter').press('Tab');
+ assert.equal(await control('Promoter').getAttribute('aria-expanded'),'false');
  assert.ok(await page.getByLabel('Comments',{exact:true}).evaluate(el=>!!(document.querySelector('.photo-list').compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING)));
- await choose('Agency','6');
- assert.equal(await native('Sector').evaluate(el=>el.value),'');assert.equal(await native('Promoter').evaluate(el=>el.value),'');
+ await choose('Promoter','100');
+ assert.equal(await native('Sector').evaluate(el=>el.value),'');assert.equal(await native('Promoter').evaluate(el=>el.value),'100');
  await page.getByRole('button',{name:'Save photos',exact:true}).click();
  assert.equal(attempts,0);
- await page.getByRole('status').filter({hasText:'Select the agency, sector, store, promoter and brand.'}).waitFor();
+ await page.getByRole('status').filter({hasText:'Select the promoter, brand, sector and store.'}).waitFor();
  assert.equal(await native('Brand').evaluate(el=>el.value),'574');assert.equal(await page.locator('.photo-card').count(),1);
  assert.equal(await page.getByLabel('Comments',{exact:true}).evaluate(el=>el.value),'Commentaires test\nDeuxième ligne');
- await choose('Agency','5');await choose('Promoter','99');await choose('Sector','13');await choose('Store','90');
+ await choose('Promoter','99');await choose('Sector','13');await choose('Store','90');
  assert.equal(await native('Promoter').evaluate(el=>el.value),'99');
  await choose('Sector','11');await choose('Store','91');
  assert.equal(await control('Promoter').isEnabled(),true);assert.equal(await native('Promoter').evaluate(el=>el.value),'99');

@@ -17,6 +17,12 @@ export function catalogueOptions(rows,kind='catalog') {
   return distinct.map(row=>({...row,label:row.label+(names.get(row.label.toLocaleLowerCase('fr'))>1?' · #'+row.id:'')}))
     .sort((a,b)=>a.label.localeCompare(b.label,'fr',{sensitivity:'base',numeric:true})||String(a.id).localeCompare(String(b.id)));
 }
+export function photoSectorOptions(catalog,promoterId,brandId) {
+  if(!promoterId||!brandId)return [];
+  const agencies=new Set(catalog.promoters.filter(row=>String(row.id)===String(promoterId)).map(row=>String(row.agency_id)));
+  if(!agencies.size)return [];
+  return catalog.sectors.filter(row=>String(brandId)==='787'?Number(row.division_id)===1:agencies.has(String(row.agency_id)));
+}
 export function validateFiles(files,count=0) {
   if(files.length+count>MAX_PHOTOS)throw Error('Choose a maximum of five photos per upload.');
   if(files.some(f=>!['image/jpeg','image/png','image/webp'].includes(f.type)||!f.size||f.size>MAX_BYTES))
@@ -43,30 +49,30 @@ export async function renderPhotos(root,{load,upload,userId,isCurrent=()=>true})
   const state=draft;
   const host=el('section','panel photo-module');
   const status=el('p','notice','Loading lists…');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
-  host.append(el('h1','','Add photos'),el('p','muted','Select the agency, sector, store and promoter, then the brand and photos.'),status);
+  host.append(el('h1','','Add photos'),el('p','muted','Select your name and brand first, then the sector, store and photos.'),status);
   root.replaceChildren(host);
   let catalog;
   try {catalog=await load();}catch(error){status.textContent=error.status===404?'The photo module is awaiting activation on the server.':error.message;return;}
   if(!isCurrent())return;
   if(!['agencies','sectors','stores','promoters','brands'].every(key=>Array.isArray(catalog?.[key]))){status.textContent='The new lists are awaiting activation. Refresh the page shortly.';return;}
-  if(!catalog.agencies.length||!catalog.brands.length){status.textContent='No agency or brand available. Contact your site manager.';return;}
+  if(!catalog.promoters.length||!catalog.brands.length){status.textContent='No promoter or brand available. Contact your site manager.';return;}
   const form=el('form'),fields=el('fieldset','photo-fields');
-  const date=el('input'),agency=el('select'),sector=el('select'),store=el('select'),promoter=el('select'),brand=el('select'),comments=el('textarea'),list=el('div','photo-list');
-  date.type='date';for(const input of [date,agency,sector,store,promoter,brand])input.required=true;
+  const date=el('input'),sector=el('select'),store=el('select'),promoter=el('select'),brand=el('select'),comments=el('textarea'),list=el('div','photo-list');
+  date.type='date';for(const input of [date,sector,store,promoter,brand])input.required=true;
   comments.maxLength=2000;comments.rows=3;comments.placeholder='Additional information (optional)';
   function field(text,input){const label=el('div','field');input.setAttribute('aria-label',text);const title=el('label','',text);input.id ||= 'photo-field-'+crypto.randomUUID();const control=input.tagName==='SELECT'?searchableSelect(input,text):input;title.htmlFor=input.tagName==='SELECT'?input.id+'-trigger':input.id;label.append(title,control);return label;}
   function option(select,value,text){const o=el('option','',text);o.value=value;select.append(o);}
   function choices(select,rows,placeholder,kind){setSearchableOptions(select,catalogueOptions(rows,kind),placeholder,!rows.length);}
-  choices(agency,catalog.agencies,'Select an agency');
+  choices(promoter,catalog.promoters,'Select a promoter','promoter');
   choices(brand,catalog.brands,'Select a brand');
   const scopeHint=el('p','muted');scopeHint.setAttribute('role','status');
   function updateScope(){
-    choices(sector,catalog.sectors.filter(row=>String(row.agency_id)===agency.value),'Select a sector');
-    choices(store,catalog.stores.filter(row=>String(row.agency_id)===agency.value&&String(row.sector_id)===sector.value),'Select a store');
-    const people=catalog.promoters.filter(row=>String(row.agency_id)===agency.value);
-    choices(promoter,people,'Select a promoter','promoter');
-    state.agencyId=agency.value;state.sectorId=sector.value;state.storeId=store.value;state.promoterId=promoter.value;
-    scopeHint.textContent=!agency.value?'Select an agency to display sectors and promoters.':!people.length?'No active promoters for this agency. Contact your site manager.':!sector.value?'Select a sector to display stores.':'All active promoters in the agency are available.';
+    const sectors=photoSectorOptions(catalog,promoter.value,brand.value);
+    choices(sector,sectors,'Select a sector');
+    const selectedSector=sectors.find(row=>String(row.id)===sector.value);
+    choices(store,selectedSector?catalog.stores.filter(row=>String(row.sector_id)===sector.value&&String(row.agency_id)===String(selectedSector.agency_id)):[],'Select a store');
+    state.agencyId=selectedSector?String(selectedSector.agency_id):'';state.sectorId=sector.value;state.storeId=store.value;state.promoterId=promoter.value;state.brandId=brand.value;
+    scopeHint.textContent=!promoter.value||!brand.value?'Select your name and brand to display sectors.':!sectors.length?'No eligible sectors available. Contact your site manager.':brand.value==='787'?'Division A sectors only.':!sector.value?'Select a sector to display stores.':'';
   }
   const files=el('input');files.type='file';files.accept='image/jpeg,image/png,image/webp';files.multiple=true;
   function lock(){fields.disabled=state.busy||!!state.retry;for(const select of host.querySelectorAll('select'))syncSearchableSelect(select);if(fields.disabled)closePhotoDropdown();send.disabled=state.busy||!state.photos.length;send.textContent=state.busy?'Uploading…':state.retry?'Retry the same upload':'Save photos';discard.disabled=state.busy;}
@@ -83,11 +89,9 @@ export async function renderPhotos(root,{load,upload,userId,isCurrent=()=>true})
   }
   function resetSelection(){for(const p of state.photos)URL.revokeObjectURL(p.preview);state.photos=[];paintPhotos();}
   date.onchange=()=>{state.date=date.value;};
-  agency.onchange=()=>{sector.value='';store.value='';promoter.value='';updateScope();};
   sector.onchange=()=>{store.value='';updateScope();};
   store.onchange=()=>{updateScope();};
-  promoter.onchange=()=>{state.promoterId=promoter.value;};
-  brand.onchange=()=>{state.brandId=brand.value;};
+  promoter.onchange=brand.onchange=()=>{sector.value='';store.value='';updateScope();};
   comments.oninput=()=>{state.comments=comments.value;};
   function selectPhotos(input){
     try {
@@ -98,25 +102,24 @@ export async function renderPhotos(root,{load,upload,userId,isCurrent=()=>true})
     input.value='';
   }
   files.onchange=()=>selectPhotos(files);
-  fields.append(field('Date',date),field('Agency',agency),field('Sector',sector),field('Store',store),field('Promoter',promoter),scopeHint,field('Brand',brand),field('Choose photos',files),el('p','muted','Maximum 5 photos · 5 MB each · JPEG, PNG or WebP'),list,field('Comments',comments));
+  fields.append(field('Promoter',promoter),field('Brand',brand),scopeHint,field('Sector',sector),field('Store',store),field('Date',date),field('Choose photos',files),el('p','muted','Maximum 5 photos · 5 MB each · JPEG, PNG or WebP'),list,field('Comments',comments));
   const send=el('button','btn primary','Save photos');send.type='submit';
   const discard=button('Clear selection',()=>{
     if(state.retry&&!window.confirm('An upload may be pending. Clearing the selection does not delete photos already received. Continue?'))return;
     state.retry=null;resetSelection();state.message=status.textContent='Selection cleared.';
   });
   form.append(fields,send,discard);host.append(form);
-  date.value=state.date;agency.value=state.agencyId;sector.value=state.sectorId;store.value=state.storeId;promoter.value=state.promoterId;brand.value=state.brandId;comments.value=state.comments;
-  // Populate dependent options before restoring their saved values.
-  const saved={sector:state.sectorId,store:state.storeId,promoter:state.promoterId};
-  updateScope();sector.value=saved.sector;updateScope();store.value=saved.store;updateScope();promoter.value=saved.promoter;state.promoterId=promoter.value;
+  const saved={sector:state.sectorId,store:state.storeId,promoter:state.promoterId,brand:state.brandId};
+  date.value=state.date;promoter.value=saved.promoter;brand.value=saved.brand;comments.value=state.comments;
+  updateScope();sector.value=saved.sector;updateScope();store.value=saved.store;updateScope();
   state.refresh=()=>{if(isCurrent()){paintPhotos();status.textContent=state.message||(state.busy?'Uploading…':state.retry?'Upload not confirmed: retry the same upload.':'Complete the details, then add your photos.');}};
   state.refresh();
   form.onsubmit=async event=>{
     event.preventDefault();if(state.busy||!state.photos.length)return;
-    if(!state.retry&&(!form.reportValidity()||![agency,sector,store,promoter,brand].every(input=>input.value))){status.textContent='Select the agency, sector, store, promoter and brand.';return;}
+    if(!state.retry&&(!form.reportValidity()||(!state.agencyId||![sector,store,promoter,brand].every(input=>input.value)))){status.textContent='Select the promoter, brand, sector and store.';return;}
     state.busy=true;lock();state.message=status.textContent='Preparing and uploading photos…';
     try {
-      if(!state.retry)state.retry={request_id:crypto.randomUUID(),details:{date:date.value,agency_id:Number(agency.value),sector_id:Number(sector.value),store_id:Number(store.value),promoter_id:Number(promoter.value),brand_id:Number(brand.value),comments:comments.value.trim()},photos:await photoManifest(state.photos,brand.value)};
+      if(!state.retry)state.retry={request_id:crypto.randomUUID(),details:{date:date.value,agency_id:Number(state.agencyId),sector_id:Number(sector.value),store_id:Number(store.value),promoter_id:Number(promoter.value),brand_id:Number(brand.value),comments:comments.value.trim()},photos:await photoManifest(state.photos,brand.value)};
       const data=new FormData();data.set('submission',JSON.stringify(state.retry));for(const p of state.photos)data.set(p.id,p.file,p.file.name);
       const result=await upload(data);
       if(!Array.isArray(result?.pictures)||result.pictures.length!==state.photos.length)throw Error('Incomplete confirmation. Retry the same upload.');

@@ -15,3 +15,12 @@ test('repeated IDs are removed and genuinely different records with the same nam
  const options=catalogueOptions([{id:2,label:'JANE DOE'},{id:2,label:'JANE DOE'},{id:1,label:' jane   doe '},{id:3,label:'Alma'}],'promoter');
  assert.deepEqual(options.map(o=>[o.id,o.label]),[[3,'Alma'],[1,'Jane Doe · #1'],[2,'Jane Doe · #2']]);
 });
+
+import {photoSectorOptions} from '../docs/photos.js';
+test('Imperial sees Division A across agencies; other brands follow promoter membership',()=>{
+ const catalog={promoters:[{id:1,agency_id:18},{id:1,agency_id:19}],sectors:[{id:1,agency_id:18,division_id:1},{id:2,agency_id:20,division_id:1},{id:3,agency_id:19,division_id:null},{id:4,agency_id:20,division_id:null}]};
+ assert.deepEqual(photoSectorOptions(catalog,'1','787').map(r=>r.id),[1,2]);
+ assert.deepEqual(photoSectorOptions(catalog,'1','574').map(r=>r.id),[1,3]);
+ assert.deepEqual(photoSectorOptions(catalog,'','787'),[]);
+ assert.deepEqual(photoSectorOptions(catalog,'1',''),[]);
+});
