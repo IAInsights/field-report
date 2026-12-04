@@ -142,8 +142,8 @@ function gallery(root, ctx, reports) {
     if(key==='edit'||key==='access') return onNavigate(key==='edit'?'editor':'access',r.id);
     if(key==='availability'){
       formDialog(root,{title:'Période de disponibilité',accept:'Enregistrer',initial:'[name=available_from]',
-        body:field('Date de début',textInput('type="date" name="available_from"',r.available_from||''))+
-          field('Date de fin',textInput('type="date" name="available_to"',r.available_to||''))+
+        body:field('Date de début',`<input type="date" name="available_from" value="${esc(r.available_from||'')}">`)+
+          field('Date de fin',`<input type="date" name="available_to" value="${esc(r.available_to||'')}">`)+
           '<p class="muted span-all">Les dates sont incluses. Laisse une date vide pour ne pas limiter cette borne. Hors période, les promoteurs ne peuvent ni ouvrir ni envoyer le rapport.</p>',
         submit:async data=>{
           const from=String(data.get('available_from')||''),to=String(data.get('available_to')||'');
