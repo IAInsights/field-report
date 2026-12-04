@@ -116,6 +116,8 @@ function gallery(root, ctx, reports) {
       </div><div class="card-body"><div class="card-heading"><span class="card-type">${modeText(r)}</span>${statePill(r)}</div>
       <h3><button type="button" class="card-title" data-action="edit">${esc(r.title)}</button></h3><p class="slug-label">/${esc(r.slug)}</p>
       <div class="card-meta">${r.config?.fields?.length || 0} question${r.config?.fields?.length===1?'':'s'}${version>0?' · Version '+version:''}</div>
+      <p class="card-meta">${r.available_now===false&&isPublished(r)?'Collecte fermée':isPublished(r)?'Collecte ouverte':'Non publié'} · ${esc(r.available_from||'Sans début')} → ${esc(r.available_to||'Sans fin')}</p>
+      <div class="actions">${withIcon('availability','Période de disponibilité','activity','secondary')}</div>
       <div class="card-actions">${isPublished(r)?action('collect',r.slug==='extime-hospitality'?'Ouvrir la collecte':'Ouvrir le formulaire','primary'):''}${action('edit','Modifier','secondary')}${promoterLink(r)}${iconButton('show','Aperçu du formulaire','eye')}
       ${iconButton('access','Gérer les accès','users')}${iconButton('duplicate','Dupliquer le rapport','copy')}
       ${isPublished(r)?iconButton('share','Copier le lien terrain','link'):''}</div></div></article>`;
@@ -138,6 +140,19 @@ function gallery(root, ctx, reports) {
     const r=byId(reports,btn.closest('[data-id]')?.dataset.id);
     if(!r) return;
     if(key==='edit'||key==='access') return onNavigate(key==='edit'?'editor':'access',r.id);
+    if(key==='availability'){
+      formDialog(root,{title:'Période de disponibilité',accept:'Enregistrer',initial:'[name=available_from]',
+        body:field('Date de début',textInput('type="date" name="available_from"',r.available_from||''))+
+          field('Date de fin',textInput('type="date" name="available_to"',r.available_to||''))+
+          '<p class="muted span-all">Les dates sont incluses. Laisse une date vide pour ne pas limiter cette borne. Hors période, les promoteurs ne peuvent ni ouvrir ni envoyer le rapport.</p>',
+        submit:async data=>{
+          const from=String(data.get('available_from')||''),to=String(data.get('available_to')||'');
+          if(from&&to&&from>to)throw Error('La date de début doit précéder la date de fin.');
+          const saved=await api('set_availability',{id:r.id,available_from:from||null,available_to:to||null});
+          Object.assign(r,saved);renderCards();ui.toast('Période enregistrée.');
+        }});
+      return;
+    }
     if(key==='show') return preview(r);
     if(key==='collect') return onNavigate('terrain',r.slug);
     if(key==='share') return copyLink(r);

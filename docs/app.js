@@ -1,7 +1,7 @@
 import {api,manageResults,sharedResults,testPlanningSql,planningSync,session,logout,signInWithPassword,signInFromInput,consumeCallback,pendingEmail,authMessage} from './auth.js?v=20261204-photo-popup6';
-import {promoterListUrl,renderAdmin} from './admin.js?v=20261201-report-status1';
+import {promoterListUrl,renderAdmin} from './admin.js?v=20261204-availability1';
 import {renderReports,renderResults} from './results.js?v=20261201-categories1';
-import {appendReceipts} from './receipts.js?v=20261204-english-range1';
+import {appendReceipts} from './receipts.js?v=20261204-availability1';
 import {renderTerrain} from './terrain.js?v=20261202-mobile-ui1';
 import {usesPlanningLocations} from './planning.js?v=20261130-terminals1';
 import {icon} from './icons.js';
@@ -43,7 +43,7 @@ function drawNav(){
   const photos=btn('Add photos',()=>go('photos'),'nav-link photo-nav');
   photos.prepend(icon('upload',17));photos.title='Add photos';photos.setAttribute('aria-label','Add photos');
   if(new URL(location.href).searchParams.get('view')==='photos')photos.setAttribute('aria-current','page');
-  nav.append(photos,profile);
+  if(me?.admin)nav.append(photos);nav.append(profile);
   if(isPlanningManager()) {
     const planning=btn('Planning SQL',()=>go('planning'),'nav-link');
     planning.prepend(icon('grid',17));planning.title='Connexion et actualisation du planning SQL';
@@ -273,8 +273,12 @@ async function previewShiftReport(root, report) {
 async function memberReports(root){
   const rows=await api('reports');if(!root.isConnected)return;
   root.replaceChildren(node('p','eyebrow','Ambassador area'),node('h1','','My reports'));
-  if(!rows.length){root.append(node('p','empty-state','No reports assigned to this account. Contact your operation manager for access.'));return;}
-  const grid=node('div','report-grid');for(const r of rows){const c=node('article','admin-panel');c.append(icon('clipboard-list',25),node('h2','',r.title),btn('Open report',()=>go('terrain',r.slug),'btn primary'));grid.append(c);}root.append(grid);
+  const grid=node('div','report-grid');
+  for(const r of rows){const c=node('article','admin-panel'),open=btn('Open report',()=>go('terrain',r.slug),'btn primary');c.append(icon('clipboard-list',25),node('h2','',r.title));
+    if(r.available_now===false){open.disabled=true;open.textContent='Unavailable';c.append(node('p','muted','Available '+(r.available_from?'from '+r.available_from:'')+(r.available_to?' until '+r.available_to:'')));}
+    c.append(open);grid.append(c);}
+  const photos=node('article','admin-panel');photos.append(icon('upload',25),node('h2','','Pictures'),btn('Add photos',()=>go('photos'),'btn primary'));grid.append(photos);root.append(grid);
+  if(!rows.length)root.append(node('p','empty-state','No reports assigned to this account. Contact your operation manager for access.'));
 }
 async function render(){
   const ix=++renderIndex;const area=node('div','workspace');main.replaceChildren(area);

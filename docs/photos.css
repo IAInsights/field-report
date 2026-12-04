@@ -21,4 +21,3 @@
 
 /* Keep both promoter navigation actions accessible on narrow screens. */
 @media(max-width:570px){.topbar .member-nav .nav-link{display:inline-flex;justify-content:center;min-height:44px;width:44px;padding:8px;font-size:0;gap:0}.topbar .member-nav .nav-link svg{width:20px;height:20px}.topbar .member-nav .nav-icon{min-height:44px;width:36px;justify-content:center;padding:6px}}
-.receipt-date-filter{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin:16px 0}.receipt-date-filter .field{flex:1 1 150px;max-width:220px}.receipt-date-filter .btn{min-height:45px}.receipt-date-filter input{min-width:0}
