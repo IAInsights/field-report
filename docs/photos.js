@@ -21,7 +21,13 @@ export function photoSectorOptions(catalog,promoterId,brandId) {
   if(!promoterId||!brandId)return [];
   const agencies=new Set(catalog.promoters.filter(row=>String(row.id)===String(promoterId)).map(row=>String(row.agency_id)));
   if(!agencies.size)return [];
-  return catalog.sectors.filter(row=>String(brandId)==='787'?Number(row.division_id)===1:agencies.has(String(row.agency_id)));
+  return String(brandId)==='787'?(catalog.imperial_sectors||[]).filter(row=>Number(row.division_id)===1):catalog.sectors.filter(row=>agencies.has(String(row.agency_id)));
+}
+export function photoStoreOptions(catalog,promoterId,brandId,sectorId) {
+  const selected=photoSectorOptions(catalog,promoterId,brandId).find(row=>String(row.id)===String(sectorId));
+  if(!selected)return [];
+  const imperial=String(brandId)==='787';
+  return (imperial?(catalog.imperial_stores||[]):catalog.stores).filter(row=>String(row.sector_id)===String(selected.id)&&String(row.agency_id)===String(selected.agency_id)&&(!imperial||row.outlet_id!=null));
 }
 export function validateFiles(files,count=0) {
   if(files.length+count>MAX_PHOTOS)throw Error('Choose a maximum of five photos per upload.');
@@ -70,9 +76,9 @@ export async function renderPhotos(root,{load,upload,userId,isCurrent=()=>true})
     const sectors=photoSectorOptions(catalog,promoter.value,brand.value);
     choices(sector,sectors,'Select a sector');
     const selectedSector=sectors.find(row=>String(row.id)===sector.value);
-    choices(store,selectedSector?catalog.stores.filter(row=>String(row.sector_id)===sector.value&&String(row.agency_id)===String(selectedSector.agency_id)):[],'Select a store');
+    choices(store,photoStoreOptions(catalog,promoter.value,brand.value,sector.value),'Select a store');
     state.agencyId=selectedSector?String(selectedSector.agency_id):'';state.sectorId=sector.value;state.storeId=store.value;state.promoterId=promoter.value;state.brandId=brand.value;
-    scopeHint.textContent=!promoter.value||!brand.value?'Select your name and brand to display sectors.':!sectors.length?'No eligible sectors available. Contact your site manager.':brand.value==='787'?'Division A sectors only.':!sector.value?'Select a sector to display stores.':'';
+    scopeHint.textContent=!promoter.value||!brand.value?'Select your name and brand to display sectors.':!sectors.length?'No eligible sectors available. Contact your site manager.':brand.value==='787'?'Division A · Shops with an Outlet ID only.':!sector.value?'Select a sector to display stores.':'';
   }
   const files=el('input');files.type='file';files.accept='image/jpeg,image/png,image/webp';files.multiple=true;
   function lock(){fields.disabled=state.busy||!!state.retry;for(const select of host.querySelectorAll('select'))syncSearchableSelect(select);if(fields.disabled)closePhotoDropdown();send.disabled=state.busy||!state.photos.length;send.textContent=state.busy?'Uploading…':state.retry?'Retry the same upload':'Save photos';discard.disabled=state.busy;}

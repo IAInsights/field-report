@@ -6,7 +6,7 @@ import {renderTerrain} from './terrain.js?v=20261202-mobile-ui1';
 import {usesPlanningLocations} from './planning.js?v=20261130-terminals1';
 import {icon} from './icons.js';
 import {photoContext,uploadPhotos} from './auth.js?v=20261204-photo-popup6';
-import {renderPhotos,clearPhotoDraft,photoBusy,hasPhotoDraft} from './photos.js?v=20261204-division1';
+import {renderPhotos,clearPhotoDraft,photoBusy,hasPhotoDraft} from './photos.js?v=20261204-outlet1';
 
 const main=document.getElementById('main'), nav=document.getElementById('nav');
 let me=null, renderIndex=0, timer;
