@@ -79,9 +79,22 @@ export function appendReceipts(root,reportId,manage,isCurrent) {
   section.append(el('h2','','Rapports reçus'),el('p','muted','Détail de chaque envoi, réservé au manager.'));
   const list=el('div','receipt-list'),status=el('p','muted');
   status.setAttribute('role','status');
-  let cursor={},hasMore=true,loading=false,loaded=0;
+  let cursor={},hasMore=true,loading=false,loaded=0,generation=0,range={from:'',to:''};
+  const filters=el('form','receipt-date-filter'),from=el('input'),to=el('input');
+  from.type=to.type='date';
+  function dateField(label,input){const field=el('label','field',label);field.append(input);return field;}
+  const apply=el('button','btn primary','Filtrer');apply.type='submit';
+  const clear=button('Réinitialiser',()=>{from.value=to.value='';from.max=to.min='';reset();},'ghost');
+  function reset(){
+    if(from.value&&to.value&&from.value>to.value){status.textContent='La date de début doit précéder la date de fin.';return;}
+    generation++;range={from:from.value,to:to.value};cursor={};hasMore=true;loading=false;loaded=0;list.replaceChildren();void load();
+  }
+  from.addEventListener('change',()=>{to.min=from.value;});
+  to.addEventListener('change',()=>{from.max=to.value;});
+  filters.addEventListener('submit',event=>{event.preventDefault();reset();});
+  filters.append(dateField('Date de début',from),dateField('Date de fin',to),apply,clear);
   const next=button('Voir les envois suivants',()=>load());
-  section.append(list,status,next);root.append(section);
+  section.append(filters,el('p','muted','Filtre les envois par date du rapport, bornes incluses. Les KPI ci-dessus couvrent toute la période.'),list,status,next);root.append(section);
   function addItem(meta) {
     const item=el('details','receipt-item'),title=el('summary'),detail=el('div');
     const day=meta.day?dateFormat.format(new Date(meta.day+'T12:00:00Z')):'Date inconnue';
@@ -118,19 +131,29 @@ export function appendReceipts(root,reportId,manage,isCurrent) {
   }
   async function load() {
     if(loading||!hasMore||!isCurrent())return;
+    const requestGeneration=generation,activeRange=range;
+    const current=()=>isCurrent()&&requestGeneration===generation;
+    const filtered=!!(activeRange.from||activeRange.to);
     loading=true;next.hidden=true;status.textContent='Chargement des envois…';
     try {
-      const rows=await manage('submissions',reportId,cursor);
-      if(!isCurrent())return;
-      const page=rows.slice(0,25);page.forEach(addItem);loaded+=page.length;
-      hasMore=rows.length>25;
-      if(hasMore) {const last=page[page.length-1];cursor={before_end:last.ended_at,before_id:last.id};}
-      status.textContent=loaded?'':'Aucun rapport envoyé pour le moment.';
+      let matches=0;
+      do {
+        const rows=await manage('submissions',reportId,cursor);
+        if(!current())return;
+        if(!Array.isArray(rows))throw Error('Invalid submissions');
+        const page=rows.slice(0,25);
+        const selected=filtered?page.filter(row=>row.day&&(!activeRange.from||row.day>=activeRange.from)&&(!activeRange.to||row.day<=activeRange.to)):page;
+        selected.forEach(addItem);loaded+=selected.length;matches+=selected.length;
+        hasMore=rows.length>25;
+        if(hasMore) {const last=page[page.length-1];const nextCursor={before_end:last.ended_at,before_id:last.id};if(!last.ended_at||!last.id||(cursor.before_end===nextCursor.before_end&&cursor.before_id===nextCursor.before_id))throw Error('Invalid pagination cursor');cursor=nextCursor;}
+      }while(filtered&&hasMore&&matches<25&&current());
+      if(!current())return;
+      status.textContent=filtered?(loaded?loaded+' rapport(s) affiché(s)'+(hasMore?' · D’autres envois peuvent correspondre.':''):'Aucun rapport pour cette période.'):(loaded?'':'Aucun rapport envoyé pour le moment.');
       next.textContent='Voir les envois suivants';
     } catch {
-      if(!isCurrent())return;
+      if(!current())return;
       status.textContent='Impossible de charger les envois.';next.textContent='Réessayer';
-    } finally {loading=false;next.hidden=!hasMore;}
+    } finally {if(current()){loading=false;next.hidden=!hasMore;}}
   }
   void load();
 }

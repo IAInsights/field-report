@@ -1,12 +1,12 @@
 import {api,manageResults,sharedResults,testPlanningSql,planningSync,session,logout,signInWithPassword,signInFromInput,consumeCallback,pendingEmail,authMessage} from './auth.js?v=20261204-photo-popup6';
 import {promoterListUrl,renderAdmin} from './admin.js?v=20261201-report-status1';
 import {renderReports,renderResults} from './results.js?v=20261201-categories1';
-import {appendReceipts} from './receipts.js?v=20261201-report-status1';
+import {appendReceipts} from './receipts.js?v=20261204-english-range1';
 import {renderTerrain} from './terrain.js?v=20261202-mobile-ui1';
 import {usesPlanningLocations} from './planning.js?v=20261130-terminals1';
 import {icon} from './icons.js';
 import {photoContext,uploadPhotos} from './auth.js?v=20261204-photo-popup6';
-import {renderPhotos,clearPhotoDraft,photoBusy,hasPhotoDraft} from './photos.js?v=20261204-photo-popup6';
+import {renderPhotos,clearPhotoDraft,photoBusy,hasPhotoDraft} from './photos.js?v=20261204-english-range1';
 
 const main=document.getElementById('main'), nav=document.getElementById('nav');
 let me=null, renderIndex=0, timer;
@@ -22,7 +22,7 @@ async function copyLink(report){
   try{await navigator.clipboard.writeText(link);toast('Lien terrain copié.');}
   catch{const d=node('dialog','dialog-card');const l=node('label','field','Lien terrain');const input=node('input');input.readOnly=true;input.value=link;l.append(input);d.append(l,btn('Fermer',()=>d.close()));document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();input.select();}
 }
-function go(view='reports',id){if(photoBusy()){toast('Patiente jusqu’à la fin de l’envoi des photos.');return;}const url=new URL('./',location.href);if(view==='terrain')url.searchParams.set('report',id);else if(view!=='reports'){url.searchParams.set('view',view);if(id)url.searchParams.set('id',id);}history.pushState(null,'',url);void render();}
+function go(view='reports',id){if(photoBusy()){toast('Please wait until the photo upload finishes.');return;}const url=new URL('./',location.href);if(view==='terrain')url.searchParams.set('report',id);else if(view!=='reports'){url.searchParams.set('view',view);if(id)url.searchParams.set('id',id);}history.pushState(null,'',url);void render();}
 function clientUrl(token) {
   const url=new URL('./',location.href);url.searchParams.set('view','client');
   url.hash=new URLSearchParams({partage:token}).toString();
@@ -30,20 +30,20 @@ function clientUrl(token) {
 }
 function drawNav(){
   nav.replaceChildren();nav.classList.toggle('member-nav',!me?.admin);if(!session())return;
-  const email=session().user.email||'';const home=btn(me?.admin?'Formulaires':'Mes rapports',()=>go(),'nav-link');
-  home.prepend(icon('grid',17));const profile=node('span','profile-chip');profile.title=email;const initials=(email.split('@')[0]||'').slice(0,2).toUpperCase();profile.append(node('span','avatar',initials),node('span','profile-name',email));
-  const exit=btn('',async()=>{if(photoBusy()){toast('Patiente jusqu’à la fin de l’envoi des photos.');return;}if(hasPhotoDraft()&&!window.confirm('Quitter et effacer la sélection de photos de cet onglet ?'))return;clearPhotoDraft();try{await logout();}catch{ /* local session already cleared */ }me=null;void render();},'nav-icon');
-  exit.title='Se déconnecter';exit.setAttribute('aria-label','Se déconnecter');exit.append(icon('logout'));nav.append(home);
+  const email=session().user.email||'';const home=btn(me?.admin?'Formulaires':'My reports',()=>go(),'nav-link');
+  home.prepend(icon('grid',17));home.title=home.textContent;home.setAttribute('aria-label',home.textContent);const profile=node('span','profile-chip');profile.title=email;const initials=(email.split('@')[0]||'').slice(0,2).toUpperCase();profile.append(node('span','avatar',initials),node('span','profile-name',email));
+  const exit=btn('',async()=>{if(photoBusy()){toast('Please wait until the photo upload finishes.');return;}if(hasPhotoDraft()&&!window.confirm('Sign out and discard the photos selected in this tab?'))return;clearPhotoDraft();try{await logout();}catch{ /* local session already cleared */ }me=null;void render();},'nav-icon');
+  exit.title=me?.admin?'Se déconnecter':'Sign out';exit.setAttribute('aria-label',exit.title);exit.append(icon('logout'));nav.append(home);
   if(me?.admin && email.toLowerCase()==='ialmeida@globe-groupe.com') {
     const reports=btn('Rapports',()=>go('rapports'),'nav-link');
     reports.prepend(icon('chart',17));reports.title='Rapports reçus et liens clients';
     if(['rapports','resultats'].includes(new URL(location.href).searchParams.get('view')))reports.setAttribute('aria-current','page');
     nav.append(reports);
   }
-  nav.append(profile);
-  const photos=btn('Ajouter des photos',()=>go('photos'),'nav-link photo-nav');
+  const photos=btn('Add photos',()=>go('photos'),'nav-link photo-nav');
+  photos.prepend(icon('upload',17));photos.title='Add photos';photos.setAttribute('aria-label','Add photos');
   if(new URL(location.href).searchParams.get('view')==='photos')photos.setAttribute('aria-current','page');
-  nav.append(photos);
+  nav.append(photos,profile);
   if(isPlanningManager()) {
     const planning=btn('Planning SQL',()=>go('planning'),'nav-link');
     planning.prepend(icon('grid',17));planning.title='Connexion et actualisation du planning SQL';
@@ -253,7 +253,7 @@ async function preview(report){
   }
   await renderTerrain(container,{report,preview:true,ui,api:()=>Promise.reject(Error('Aperçu uniquement.')),onExit:()=>d.close()});
 }
-function errorPanel(root,e){root.replaceChildren();const p=node('section','admin-panel');p.append(node('h2','','Impossible d’ouvrir cette page'),node('p','notice error',e.message),btn('Réessayer',()=>render()),btn('Mes rapports',()=>go(),'btn ghost'));root.append(p);}
+function errorPanel(root,e){root.replaceChildren();const p=node('section','admin-panel');p.append(node('h2','',me?.admin?'Impossible d’ouvrir cette page':'Unable to open this page'),node('p','notice error',e.message),btn(me?.admin?'Réessayer':'Try again',()=>render()),btn(me?.admin?'Mes rapports':'My reports',()=>go(),'btn ghost'));root.append(p);}
 async function previewShiftReport(root, report) {
   const place = report.config.terminals?.[0];
   const day = new Intl.DateTimeFormat('en-CA', {
@@ -272,9 +272,9 @@ async function previewShiftReport(root, report) {
 }
 async function memberReports(root){
   const rows=await api('reports');if(!root.isConnected)return;
-  root.replaceChildren(node('p','eyebrow','Espace ambassadeur'),node('h1','','Mes rapports'));
-  if(!rows.length){root.append(node('p','empty-state','Aucun rapport attribué à ce compte. Le responsable de l’opération peut t’accorder l’accès.'));return;}
-  const grid=node('div','report-grid');for(const r of rows){const c=node('article','admin-panel');c.append(icon('clipboard-list',25),node('h2','',r.title),btn('Ouvrir le rapport',()=>go('terrain',r.slug),'btn primary'));grid.append(c);}root.append(grid);
+  root.replaceChildren(node('p','eyebrow','Ambassador area'),node('h1','','My reports'));
+  if(!rows.length){root.append(node('p','empty-state','No reports assigned to this account. Contact your operation manager for access.'));return;}
+  const grid=node('div','report-grid');for(const r of rows){const c=node('article','admin-panel');c.append(icon('clipboard-list',25),node('h2','',r.title),btn('Open report',()=>go('terrain',r.slug),'btn primary'));grid.append(c);}root.append(grid);
 }
 async function render(){
   const ix=++renderIndex;const area=node('div','workspace');main.replaceChildren(area);
@@ -282,21 +282,21 @@ async function render(){
   const isCurrent=()=>ix===renderIndex&&area.isConnected;
   const homeLink=document.getElementById('home');
   if(view==='client'){
-    nav.replaceChildren();homeLink.removeAttribute('href');homeLink.setAttribute('aria-label','GLOBE Travel Retail · Field Report');
+    document.documentElement.lang='fr';nav.replaceChildren();homeLink.removeAttribute('href');homeLink.setAttribute('aria-label','GLOBE Travel Retail · Field Report');
     document.title='Rapport client · Field Report';
     const token=new URLSearchParams(url.hash.slice(1)).get('partage');
     await renderResults(area,{load:()=>token?sharedResults(token):null,isCurrent,onLoaded:r=>{document.title=r.title+' · Field Report';}});
     return;
   }
-  homeLink.href='./';homeLink.setAttribute('aria-label','GLOBE Travel Retail · Field Report, accueil');drawNav();
+  homeLink.href='./';homeLink.setAttribute('aria-label','GLOBE Travel Retail · Field Report, home');drawNav();
   if(!session()){me=null;login(area);return;}
-  area.append(node('p','waiting','Ouverture de l’espace…'));
+  area.append(node('p','waiting','Loading your workspace…'));
   let focusedSection=false;
   try {
-    me=await api('me');if(ix!==renderIndex)return;drawNav();
+    me=await api('me');if(ix!==renderIndex)return;document.documentElement.lang=(!me.admin && !url.searchParams.get('report'))||view==='photos'?'en':'fr';drawNav();
     const slug=url.searchParams.get('report'),id=url.searchParams.get('id');
     if(view==='photos'){
-      document.title='Ajouter des photos · Field Report';
+      document.title='Add photos · Field Report';
       await renderPhotos(area,{load:photoContext,upload:uploadPhotos,userId:session().user.id,isCurrent});
     }
     else if(view==='planning'){
@@ -343,7 +343,7 @@ async function render(){
       document.title='Mes rapports · Field Report';
       focusedSection=await renderAdmin(area,{api,view,id,section:url.hash.slice(1),ui,onNavigate:go,preview,openAccess:r=>go('access',r.id),copyLink});
     }
-    else{document.title='Mes rapports · Field Report';await memberReports(area);}
+    else{document.title='My reports · Field Report';await memberReports(area);}
   }catch(e){if(ix===renderIndex)errorPanel(area,e);}
   if(ix===renderIndex&&!focusedSection)window.scrollTo(0,0);
 }

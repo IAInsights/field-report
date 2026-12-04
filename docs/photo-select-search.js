@@ -13,8 +13,8 @@ export function searchableSelect(select,label) {
   trigger.type='button';trigger.id=select.id+'-trigger';trigger.setAttribute('aria-label',label);trigger.setAttribute('aria-haspopup','listbox');trigger.setAttribute('aria-expanded','false');
   value.id=trigger.id+'-value';trigger.append(value);trigger.setAttribute('aria-describedby',value.id);
   list.id='photo-options-'+crypto.randomUUID();list.setAttribute('role','listbox');list.setAttribute('aria-label','Options — '+label);trigger.setAttribute('aria-controls',list.id);
-  search.type='search';search.autocomplete='off';search.placeholder='Rechercher…';search.setAttribute('aria-label','Rechercher — '+label);search.setAttribute('aria-controls',list.id);
-  empty.textContent='Aucun résultat';empty.setAttribute('role','status');empty.hidden=true;panel.hidden=true;
+  search.type='search';search.autocomplete='off';search.placeholder='Search…';search.setAttribute('aria-label','Search — '+label);search.setAttribute('aria-controls',list.id);
+  empty.textContent='No results';empty.setAttribute('role','status');empty.hidden=true;panel.hidden=true;
   let options=[...select.options].map(o=>({value:o.value,label:o.textContent})),matches=[],buttons=[],required=select.required;
   select.hidden=true;select.tabIndex=-1;select.setAttribute('aria-hidden','true');select.required=false;
   const isOpen=()=>!panel.hidden;
@@ -23,7 +23,7 @@ export function searchableSelect(select,label) {
   function paint(){
     required ||= select.required;select.required=false;trigger.setAttribute('aria-required',String(required));trigger.disabled=select.disabled;
     const selected=options.find(o=>o.value===select.value);
-    value.textContent=selected?.label||options.find(o=>!o.value)?.label||'Choisir…';trigger.classList.toggle('is-placeholder',!select.value);
+    value.textContent=selected?.label||options.find(o=>!o.value)?.label||'Select…';trigger.classList.toggle('is-placeholder',!select.value);
     if(trigger.matches(':disabled')){close(false);return;}
     if(!isOpen())return;
     const terms=searchText(search.value).split(/\s+/).filter(Boolean);
