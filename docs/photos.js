@@ -2,6 +2,20 @@ import {el, button} from './field-controls.js?v=20261130-report1';
 
 export const MAX_PHOTOS=5, MAX_BYTES=5*1024*1024;
 export const PHOTO_LABELS=['Stand','Promoter','Competiton','Backwall','Gondola','Other'];
+export function displayName(value,kind='catalog') {
+  const name=String(value||'').normalize('NFC').trim().replace(/\s+/g,' ');
+  return name.replace(/[\p{L}\p{M}\d]+/gu,word=>{
+    if(kind!=='promoter'&&(/\d/.test(word)||/^[A-Z]{1,3}$/.test(word)))return word;
+    if(kind!=='promoter'&&word!==word.toUpperCase()&&word!==word.toLowerCase())return word;
+    return word[0].toLocaleUpperCase('fr')+word.slice(1).toLocaleLowerCase('fr');
+  });
+}
+export function catalogueOptions(rows,kind='catalog') {
+  const distinct=[...new Map(rows.map(row=>[String(row.id),{...row,label:displayName(row.label,kind)}])).values()];
+  const names=new Map();for(const row of distinct){const key=row.label.toLocaleLowerCase('fr');names.set(key,(names.get(key)||0)+1);}
+  return distinct.map(row=>({...row,label:row.label+(names.get(row.label.toLocaleLowerCase('fr'))>1?' · #'+row.id:'')}))
+    .sort((a,b)=>a.label.localeCompare(b.label,'fr',{sensitivity:'base',numeric:true})||String(a.id).localeCompare(String(b.id)));
+}
 export function validateFiles(files,count=0) {
   if(files.length+count>MAX_PHOTOS)throw Error('Choisis au maximum cinq photos par envoi.');
   if(files.some(f=>!['image/jpeg','image/png','image/webp'].includes(f.type)||!f.size||f.size>MAX_BYTES))
@@ -24,23 +38,34 @@ export function clearPhotoDraft() {
 export async function renderPhotos(root,{load,upload,userId,isCurrent=()=>true}) {
   if(draft?.userId!==userId)clearPhotoDraft();
   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-  draft ||= {userId,photos:[],date:today,storeId:'',brandId:'',retry:null,busy:false};
+  draft ||= {userId,photos:[],date:today,agencyId:'',sectorId:'',storeId:'',promoterId:'',brandId:'',comments:'',retry:null,busy:false};
   const state=draft;
   const host=el('section','panel photo-module');
-  const status=el('p','notice','Chargement des boutiques et marques…');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
-  host.append(el('h1','','Ajouter des photos'),el('p','muted','Choisis la date, la boutique et la marque, puis ajoute tes photos et leurs légendes.'),status);
+  const status=el('p','notice','Chargement des listes…');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+  host.append(el('h1','','Ajouter des photos'),el('p','muted','Choisis l’agence, le secteur, la boutique et le promoteur, puis la marque et les photos.'),status);
   root.replaceChildren(host);
   let catalog;
   try {catalog=await load();}catch(error){status.textContent=error.status===404?'Le module photo attend son activation sur le serveur.':error.message;return;}
   if(!isCurrent())return;
-  if(!Array.isArray(catalog?.stores)||!Array.isArray(catalog?.brands)||!catalog.stores.length||!catalog.brands.length){status.textContent='Aucune boutique ou marque disponible. Contacte le responsable du site.';return;}
+  if(!['agencies','sectors','stores','promoters','brands'].every(key=>Array.isArray(catalog?.[key]))){status.textContent='Les nouvelles listes attendent leur activation. Actualise la page dans quelques instants.';return;}
+  if(!catalog.agencies.length||!catalog.brands.length){status.textContent='Aucune agence ou marque disponible. Contacte le responsable du site.';return;}
   const form=el('form'),fields=el('fieldset','photo-fields');
-  const date=el('input'),store=el('select'),brand=el('select'),list=el('div','photo-list');
-  date.type='date';date.required=true;store.required=true;brand.required=true;
+  const date=el('input'),agency=el('select'),sector=el('select'),store=el('select'),promoter=el('select'),brand=el('select'),comments=el('textarea'),list=el('div','photo-list');
+  date.type='date';for(const input of [date,agency,sector,store,promoter,brand])input.required=true;
+  comments.maxLength=2000;comments.rows=3;comments.placeholder='Informations complémentaires (facultatif)';
   function field(text,input){const label=el('label','field');input.setAttribute('aria-label',text);label.append(el('span','',text),input);return label;}
   function option(select,value,text){const o=el('option','',text);o.value=value;select.append(o);}
-  option(store,'','Choisir une boutique');for(const p of catalog.stores)option(store,p.id,p.label);
-  option(brand,'','Choisir une marque');for(const b of catalog.brands)option(brand,b.id,b.label);
+  function choices(select,rows,placeholder,kind){const selected=select.value;select.replaceChildren();option(select,'',placeholder);for(const row of catalogueOptions(rows,kind))option(select,row.id,row.label);select.value=selected;select.disabled=!rows.length;}
+  choices(agency,catalog.agencies,'Choisir une agence');
+  choices(brand,catalog.brands,'Choisir une marque');
+  const scopeHint=el('p','muted');scopeHint.setAttribute('role','status');
+  function updateScope(){
+    choices(sector,catalog.sectors.filter(row=>String(row.agency_id)===agency.value),'Choisir un secteur');
+    choices(store,catalog.stores.filter(row=>String(row.agency_id)===agency.value&&String(row.sector_id)===sector.value),'Choisir une boutique');
+    choices(promoter,catalog.promoters.filter(row=>String(row.agency_id)===agency.value&&String(row.sector_id)===sector.value&&String(row.store_id)===store.value),'Choisir un promoteur','promoter');
+    state.agencyId=agency.value;state.sectorId=sector.value;state.storeId=store.value;state.promoterId=promoter.value;
+    scopeHint.textContent=!agency.value?'Choisis une agence pour afficher les secteurs.':!sector.value?'Choisis un secteur pour afficher les boutiques.':!store.value?'Choisis une boutique pour afficher les promoteurs.':promoter.options.length===1?'Aucun promoteur actif lié à cette boutique pour cette agence. Contacte le responsable du site.':'';
+  }
   const files=el('input');files.type='file';files.accept='image/jpeg,image/png,image/webp';files.multiple=true;
   const camera=el('input');camera.type='file';camera.accept='image/jpeg,image/png,image/webp';camera.setAttribute('capture','environment');
   function lock(){fields.disabled=state.busy||!!state.retry;send.disabled=state.busy||!state.photos.length;send.textContent=state.busy?'Envoi en cours…':state.retry?'Réessayer le même envoi':'Enregistrer les photos';discard.disabled=state.busy;}
@@ -57,8 +82,12 @@ export async function renderPhotos(root,{load,upload,userId,isCurrent=()=>true})
   }
   function resetSelection(){for(const p of state.photos)URL.revokeObjectURL(p.preview);state.photos=[];paintPhotos();}
   date.onchange=()=>{state.date=date.value;};
-  store.onchange=()=>{state.storeId=store.value;};
+  agency.onchange=()=>{sector.value='';store.value='';promoter.value='';updateScope();};
+  sector.onchange=()=>{store.value='';promoter.value='';updateScope();};
+  store.onchange=()=>{promoter.value='';updateScope();};
+  promoter.onchange=()=>{state.promoterId=promoter.value;};
   brand.onchange=()=>{state.brandId=brand.value;};
+  comments.oninput=()=>{state.comments=comments.value;};
   function selectPhotos(input){
     try {
       const selected=[...input.files];validateFiles(selected,state.photos.length);
@@ -68,22 +97,25 @@ export async function renderPhotos(root,{load,upload,userId,isCurrent=()=>true})
     input.value='';
   }
   files.onchange=()=>selectPhotos(files);camera.onchange=()=>selectPhotos(camera);
-  fields.append(field('Date',date),field('Boutique',store),field('Marque',brand),field('Choisir des photos',files),field('Prendre une photo',camera),el('p','muted','5 photos maximum · 5 Mo chacune · JPEG, PNG ou WebP'),list);
+  fields.append(field('Date',date),field('Agence',agency),field('Secteur',sector),field('Boutique',store),field('Promoteur',promoter),scopeHint,field('Marque',brand),field('Commentaires',comments),field('Choisir des photos',files),field('Prendre une photo',camera),el('p','muted','5 photos maximum · 5 Mo chacune · JPEG, PNG ou WebP'),list);
   const send=el('button','btn primary','Enregistrer les photos');send.type='submit';
   const discard=button('Effacer la sélection',()=>{
     if(state.retry&&!window.confirm('Un envoi peut être en attente. Effacer la sélection ne supprime pas les photos déjà reçues. Continuer ?'))return;
     state.retry=null;resetSelection();state.message=status.textContent='Sélection effacée.';
   });
   form.append(fields,send,discard);host.append(form);
-  date.value=state.date;store.value=state.storeId;brand.value=state.brandId;
-  state.refresh=()=>{if(isCurrent()){paintPhotos();status.textContent=state.message||(state.busy?'Envoi en cours…':state.retry?'Envoi à confirmer : réessaie le même envoi.':'Renseigne la date, la boutique et la marque, puis ajoute tes photos.');}};
+  date.value=state.date;agency.value=state.agencyId;sector.value=state.sectorId;store.value=state.storeId;promoter.value=state.promoterId;brand.value=state.brandId;comments.value=state.comments;
+  // Populate dependent options before restoring their saved values.
+  const saved={sector:state.sectorId,store:state.storeId,promoter:state.promoterId};
+  updateScope();sector.value=saved.sector;updateScope();store.value=saved.store;updateScope();promoter.value=saved.promoter;state.promoterId=promoter.value;
+  state.refresh=()=>{if(isCurrent()){paintPhotos();status.textContent=state.message||(state.busy?'Envoi en cours…':state.retry?'Envoi à confirmer : réessaie le même envoi.':'Renseigne les informations, puis ajoute tes photos.');}};
   state.refresh();
   form.onsubmit=async event=>{
     event.preventDefault();if(state.busy||!state.photos.length)return;
-    if(!state.retry&&!form.reportValidity())return;
+    if(!state.retry&&(!form.reportValidity()||![agency,sector,store,promoter,brand].every(input=>input.value))){status.textContent='Choisis l’agence, le secteur, la boutique, le promoteur et la marque.';return;}
     state.busy=true;lock();state.message=status.textContent='Préparation et envoi des photos…';
     try {
-      if(!state.retry)state.retry={request_id:crypto.randomUUID(),details:{date:date.value,store_id:Number(store.value),brand_id:Number(brand.value)},photos:await photoManifest(state.photos,brand.value)};
+      if(!state.retry)state.retry={request_id:crypto.randomUUID(),details:{date:date.value,agency_id:Number(agency.value),sector_id:Number(sector.value),store_id:Number(store.value),promoter_id:Number(promoter.value),brand_id:Number(brand.value),comments:comments.value.trim()},photos:await photoManifest(state.photos,brand.value)};
       const data=new FormData();data.set('submission',JSON.stringify(state.retry));for(const p of state.photos)data.set(p.id,p.file,p.file.name);
       const result=await upload(data);
       if(!Array.isArray(result?.pictures)||result.pictures.length!==state.photos.length)throw Error('Confirmation incomplète. Réessaie le même envoi.');
