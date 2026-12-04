@@ -141,8 +141,11 @@ export function createHandler({ env, fetch: fetcher = fetch, crypto: cryptograph
         const url = new URL(photo.url);
         const original = submission.photos.find(p => p.id === photo.id);
         const extension = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[original?.mime];
-        const expectedPath = '/photo/Globe%20TR/Gallerypictures/FieldReport/' + original?.brand_id + '/' +
-          submission.details?.store_id + '/' + submission.request_id + '/' + photo.id + '.' + extension;
+        const segment = value => encodeURIComponent(value).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+        const expectedPath = typeof photo.brand_name === 'string' && typeof photo.store_name === 'string'
+          ? '/photo/Globe%20TR/Gallerypictures/' + segment(photo.brand_name) + '/' + segment(photo.store_name) + '/' + photo.id + '.' + extension
+          : '/photo/Globe%20TR/Gallerypictures/FieldReport/' + original?.brand_id + '/' +
+            submission.details?.store_id + '/' + submission.request_id + '/' + photo.id + '.' + extension;
         if (url.origin !== "https://stpublicclient.blob.core.windows.net" ||
             url.pathname !== expectedPath || url.search || url.hash || !images.has(photo.id) ||
             original?.sha256 !== photo.sha256 || original?.mime !== photo.mime || original?.size !== photo.size) {

@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');
 const actor='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';
 const requestId='55555555-5555-4555-8555-555555555555';
-const photo={id:'66666666-6666-4666-8666-666666666666',brand_id:574,name:'test.png',mime:'image/png',size:40,sha256:'a'.repeat(64),label:'Rayon fictif'};
+const photo={id:'66666666-6666-4666-8666-666666666666',brand_id:574,name:'test.png',mime:'image/png',size:40,sha256:'a'.repeat(64),label:'Stand'};
 const details={date:'2026-12-01',store_id:32465,brand_id:574};
 async function fixture(){
  const db=new PGlite();
@@ -37,7 +37,7 @@ test('independent form works with no report/session tables and preserves the sel
   const catalog=(await db.query('select public.field_photo_context() as value')).rows[0].value;
   assert.deepEqual(catalog,{stores:[{id:32465,label:'Boutique fictive'}],brands:[{id:574,label:'Marque fictive'}]});
   const prepared=(await prepare(db)).rows[0].value;
-  assert.match(prepared.photos[0].url,/Gallerypictures\/FieldReport\/574\/32465\//);
+  assert.match(prepared.photos[0].url,/Gallerypictures\/Marque%20fictive\/Boutique%20fictive\//);
   await assert.rejects(finish(db),/permission denied/);
   await assert.rejects(db.query('select * from field_reporting.photo_submissions'),/permission denied/);
   await db.exec('reset role;insert into pictures(id) values(500);set role service_role;');
@@ -67,7 +67,7 @@ test('request ownership, immutable retries, revoked eligibility and anonymous de
   await prepare(db);await assert.rejects(prepare(db,{...details,date:'2026-12-02'}),/Référence/);
   await db.exec(`select set_config('request.jwt.claim.sub','${other}',false);`);
   await assert.rejects(prepare(db),/Référence/);
-  await prepare(db,details,[photo],'99999999-9999-4999-8999-999999999999');
+  await prepare(db,details,[{...photo,id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'}],'99999999-9999-4999-8999-999999999999');
   await db.exec(`reset role;delete from field_reporting.eligible_accounts where user_id='${actor}';set role service_role;`);
   await assert.rejects(finish(db),/Compte actif/);
   await db.exec('reset role;set role anon;');
@@ -77,12 +77,57 @@ test('request ownership, immutable retries, revoked eligibility and anonymous de
 test('metadata finalization is atomic and a failed transaction can be retried',async()=>{
  const db=await fixture();try{
   await prepare(db);
-  await db.exec("reset role;alter table pictures add constraint simulated_failure check (label <> 'Rayon fictif');set role service_role;");
+  await db.exec("reset role;alter table pictures add constraint simulated_failure check (label <> 'Stand');set role service_role;");
   await assert.rejects(finish(db),/simulated_failure/);
   await db.exec('reset role;');
   assert.equal((await db.query('select count(*)::int n from pictures')).rows[0].n,0);
   assert.equal((await db.query('select result from field_reporting.photo_submissions')).rows[0].result,null);
   await db.exec('alter table pictures drop constraint simulated_failure;set role service_role;');
   assert.equal((await finish(db)).rows[0].value.pictures.length,1);
+ }finally{await db.close();}
+});
+
+test('category choices, encoded folder names and stable paths across catalogue renames',async()=>{
+ const db=await fixture();try{
+  await assert.rejects(prepare(db,details,[{...photo,label:'photo.jpg'}]),/liste/);
+  const first=(await prepare(db)).rows[0].value.photos[0].url;
+  await db.exec(`reset role;update "GI_brands" set brand='L''été / 東京' where id=574;update "GI_stores" set store='Aéroport / A' where id=32465;set role authenticated;`);
+  assert.equal((await prepare(db)).rows[0].value.photos[0].url,first);
+  const second=(await prepare(db,details,[{...photo,id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',label:'Competiton'}],'99999999-9999-4999-8999-999999999999')).rows[0].value.photos[0].url;
+  assert.ok(second.includes('/L%27%C3%A9t%C3%A9%20%2F%20%E6%9D%B1%E4%BA%AC/A%C3%A9roport%20%2F%20A/'));
+ }finally{await db.close();}
+});
+
+test('pre-upgrade reservations keep their original paths and filename labels on retry',async()=>{
+ const db=await fixture();try{
+  const old=[{...photo,label:'old-photo.jpg'}];
+  await db.exec('reset role;');
+  await db.query('insert into field_reporting.photo_submissions(request_id,user_id,details,photos) values($1,$2,$3,$4)',[requestId,actor,details,old]);
+  await db.exec('set role authenticated;');
+  assert.match((await prepare(db,details,old)).rows[0].value.photos[0].url,/Gallerypictures\/FieldReport\/574\/32465\//);
+ }finally{await db.close();}
+});
+
+test('upgrade migration preserves existing reservations and enables named folders for new uploads',async()=>{
+ const db=await fixture();try{
+  const old=[{...photo,label:'old-photo.jpg'}];
+  await db.exec('reset role;alter table field_reporting.photo_submissions drop column destinations;drop function field_reporting.photo_path_segment(text);');
+  await db.query('insert into field_reporting.photo_submissions(request_id,user_id,details,photos) values($1,$2,$3,$4)',[requestId,actor,details,old]);
+  await db.exec(await readFile(new URL('../database/photo_named_folders.sql',import.meta.url),'utf8'));
+  await db.exec('set role authenticated;');
+  assert.match((await prepare(db,details,old)).rows[0].value.photos[0].url,/Gallerypictures\/FieldReport\/574\/32465\//);
+  assert.match((await prepare(db,details,[{...photo,id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'}],'99999999-9999-4999-8999-999999999999')).rows[0].value.photos[0].url,/Gallerypictures\/Marque%20fictive\/Boutique%20fictive\//);
+ }finally{await db.close();}
+});
+
+test('a fresh request cannot overwrite an existing or reserved picture UUID',async()=>{
+ const db=await fixture();try{
+  await db.exec('reset role;');
+  await db.query('insert into pictures(guid) values($1)',[photo.id]);
+  await db.exec('set role authenticated;');
+  await assert.rejects(prepare(db),/déjà utilisée/);
+  const another={...photo,id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'};
+  await prepare(db,details,[another]);
+  await assert.rejects(prepare(db,details,[another],'99999999-9999-4999-8999-999999999999'),/déjà utilisée/);
  }finally{await db.close();}
 });

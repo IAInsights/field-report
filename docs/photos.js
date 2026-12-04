@@ -1,6 +1,7 @@
 import {el, button} from './field-controls.js?v=20261130-report1';
 
 export const MAX_PHOTOS=5, MAX_BYTES=5*1024*1024;
+export const PHOTO_LABELS=['Stand','Promoter','Competiton','Backwall','Gondola','Other'];
 export function validateFiles(files,count=0) {
   if(files.length+count>MAX_PHOTOS)throw Error('Choisis au maximum cinq photos par envoi.');
   if(files.some(f=>!['image/jpeg','image/png','image/webp'].includes(f.type)||!f.size||f.size>MAX_BYTES))
@@ -47,7 +48,8 @@ export async function renderPhotos(root,{load,upload,userId,isCurrent=()=>true})
     list.replaceChildren();
     for(const p of state.photos){
       const card=el('div','photo-card'),image=el('img');image.src=p.preview;image.alt='Aperçu de la photo sélectionnée';
-      p.label ||= el('input');p.label.type='text';p.label.required=true;p.label.maxLength=200;if(!p.label.value)p.label.value=p.file.name.slice(0,200);
+      if(!p.label){p.label=el('select');for(const label of PHOTO_LABELS)option(p.label,label,label);}
+      p.label.required=true;
       const remove=button('Retirer la photo',()=>{URL.revokeObjectURL(p.preview);state.photos=state.photos.filter(x=>x!==p);paintPhotos();});
       card.append(image,field('Légende',p.label),remove);list.append(card);
     }

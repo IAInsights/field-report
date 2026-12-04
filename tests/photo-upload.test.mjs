@@ -5,7 +5,7 @@ import { createHandler } from '../supabase/functions/field-report-photos/upload-
 const requestId = 'a22cb16e-0cd6-42a0-a637-2ee856644d00';
 const photoId = '76252a9b-f1e7-4446-bd21-9ebc8f0bd200';
 const userId = '2bccf148-f3b1-43b4-999f-379401962100';
-const pictureUrl = 'https://stpublicclient.blob.core.windows.net/photo/Globe%20TR/Gallerypictures/FieldReport/574/32465/' + requestId + '/' + photoId + '.png';
+const pictureUrl = 'https://stpublicclient.blob.core.windows.net/photo/Globe%20TR/Gallerypictures/Marque%20fictive/Boutique%20fictive/' + photoId + '.png';
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jmZkAAAAASUVORK5CYII=', 'base64');
 const environment = {
   SUPABASE_URL: 'https://example.supabase.co', SUPABASE_ANON_KEY: 'public-key',
@@ -24,7 +24,7 @@ async function fixture({ azureStatus = 201, finishStatus = 200, alreadySaved = f
       if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
       if (url.endsWith('/prepare_field_report_photos')) {
         if (denied) return Response.json({ message: 'Account is not enabled.' }, { status: 403 });
-        return Response.json({ result: alreadySaved ? receipt : null, photos: emptyPrepared?[]:[{ ...photo, url: preparedUrl }] });
+        return Response.json({ result: alreadySaved ? receipt : null, photos: emptyPrepared?[]:[{ ...photo, brand_name:'Marque fictive',store_name:'Boutique fictive',url: preparedUrl }] });
       }
       if (url.startsWith('https://stpublicclient.blob.core.windows.net/')) {
         assert.equal(options.headers['Content-Type'], 'image/png');
@@ -102,7 +102,7 @@ test('hash mismatch is rejected before reservation',async()=>{
   const {calls,response}=await fixture({corruptHash:true});assert.equal(response.status,400);assert.equal(calls.length,1);
 });
 test('untrusted Azure destinations, unexpected paths and incomplete manifests cannot receive files',async()=>{
-  for(const preparedUrl of ['https://example.invalid/photo.png',pictureUrl.replace('/574/','/334/'),pictureUrl+'?sig=leak',pictureUrl+'#fragment']){
+  for(const preparedUrl of ['https://example.invalid/photo.png',pictureUrl.replace('Marque%20fictive','Autre%20marque'),pictureUrl+'?sig=leak',pictureUrl+'#fragment']){
     const {calls,response}=await fixture({preparedUrl});assert.equal(response.status,503);assert.equal(calls.length,2);
   }
   const {calls,response}=await fixture({emptyPrepared:true});assert.equal(response.status,503);assert.equal(calls.length,2);
