@@ -2,7 +2,7 @@
 begin;
 create table field_reporting.photo_submissions (
  request_id uuid primary key, user_id uuid not null references auth.users(id),
- details jsonb not null, photos jsonb not null, destinations jsonb, result jsonb,
+ details jsonb not null, photos jsonb not null, destinations jsonb, selection jsonb, result jsonb,
  created_at timestamptz not null default now()
 );
 alter table field_reporting.photo_submissions enable row level security;
@@ -17,14 +17,72 @@ begin
 end $f$;
 revoke all on function field_reporting.check_photo_account() from public,anon,authenticated;
 
+create function field_reporting.photo_clean_text(value text)
+returns text language sql immutable set search_path='pg_catalog' as $f$
+ select regexp_replace(btrim(coalesce(value,'')),'[[:space:]]+',' ','g');
+$f$;
+revoke all on function field_reporting.photo_clean_text(text) from public,anon,authenticated;
+
+-- Memberships are authoritative when available; a direct company is a fallback
+-- only for promoters without a membership-map record. No contact data is exposed.
+create function field_reporting.photo_promoter_options()
+returns table(id bigint,label text,agency_id bigint,sector_id bigint,store_id bigint)
+language sql stable set search_path='pg_catalog' as $f$
+ with memberships as (
+  select m.promoter_id,m.company_id from public.gi_promoter_company_map m where m.is_activ is true
+  union
+  select p.id,p.company_id from public."GI_promoters" p where p.company_id is not null
+   and not exists(select from public.gi_promoter_company_map m where m.promoter_id=p.id)
+ )
+ select distinct p.id,field_reporting.photo_clean_text(coalesce(nullif(btrim(p.full_name),''),concat_ws(' ',p."first name",p."last name"))),
+   c.id,sec.id,s.id
+ from memberships m join public."GI_promoters" p on p.id=m.promoter_id and p."Active" is true
+ join public."GI_company" c on c.id=m.company_id and c.active is true
+ join public."GI_ScheduleV2" g on g.promoter_id=p.id
+ join public."GI_stores" s on s.id=g.pos_id and s.visible is true
+ join public."Sector" sec on sec.id=s."Sector_id" and sec.companyid=c.id
+ where nullif(field_reporting.photo_clean_text(coalesce(nullif(btrim(p.full_name),''),concat_ws(' ',p."first name",p."last name"))),'') is not null;
+$f$;
+revoke all on function field_reporting.photo_promoter_options() from public,anon,authenticated;
+
+create function field_reporting.check_photo_selection(details jsonb)
+returns jsonb language plpgsql set search_path='pg_catalog' as $f$
+declare selected jsonb;
+begin
+ if not(details ?& array['agency_id','sector_id','promoter_id','comments'])
+   or jsonb_typeof(details->'agency_id') is distinct from 'number'
+   or jsonb_typeof(details->'sector_id') is distinct from 'number'
+   or jsonb_typeof(details->'promoter_id') is distinct from 'number'
+   or jsonb_typeof(details->'comments') is distinct from 'string'
+   or length(details->>'comments')>2000 then
+   raise exception 'Actualise le formulaire et renseigne l’agence, le secteur et le promoteur. Les commentaires sont limités à 2 000 caractères.';
+ end if;
+ select jsonb_build_object('agency_id',c.id,'agency_name',field_reporting.photo_clean_text(c.name),
+   'sector_id',sec.id,'sector_name',field_reporting.photo_clean_text(sec."Name"),
+   'promoter_id',p.id,'promoter_name',initcap(p.label)) into selected
+ from field_reporting.photo_promoter_options() p
+ join public."GI_company" c on c.id=p.agency_id join public."Sector" sec on sec.id=p.sector_id
+ where p.agency_id=(details->>'agency_id')::bigint and p.sector_id=(details->>'sector_id')::bigint
+   and p.store_id=(details->>'store_id')::bigint and p.id=(details->>'promoter_id')::bigint;
+ if selected is null then raise exception using errcode='42501',message='Agence, secteur, boutique ou promoteur indisponible. Actualise les listes.';end if;
+ return selected;
+end $f$;
+revoke all on function field_reporting.check_photo_selection(jsonb) from public,anon,authenticated;
+
 create function field_reporting.photo_context()
 returns jsonb language plpgsql security definer set search_path='pg_catalog' as $f$
 begin
  perform field_reporting.check_photo_account();
  return jsonb_build_object(
-  'stores',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'label',store) order by lower(store),id),'[]')
-    from public."GI_stores" where visible is true),
-  'brands',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'label',brand) order by lower(brand),id),'[]')
+  'agencies',(select coalesce(jsonb_agg(jsonb_build_object('id',c.id,'label',field_reporting.photo_clean_text(c.name)) order by lower(c.name),c.id),'[]')
+    from public."GI_company" c where c.active is true and exists(select from public."Sector" sec join public."GI_stores" s on s."Sector_id"=sec.id and s.visible is true where sec.companyid=c.id)),
+  'sectors',(select coalesce(jsonb_agg(jsonb_build_object('id',sec.id,'label',field_reporting.photo_clean_text(sec."Name"),'agency_id',sec.companyid) order by lower(sec."Name"),sec.id),'[]')
+    from public."Sector" sec join public."GI_company" c on c.id=sec.companyid and c.active is true where exists(select from public."GI_stores" s where s."Sector_id"=sec.id and s.visible is true)),
+  'stores',(select coalesce(jsonb_agg(jsonb_build_object('id',s.id,'label',field_reporting.photo_clean_text(s.store),'agency_id',sec.companyid,'sector_id',sec.id) order by lower(s.store),s.id),'[]')
+    from public."GI_stores" s join public."Sector" sec on sec.id=s."Sector_id" join public."GI_company" c on c.id=sec.companyid and c.active is true where s.visible is true),
+  'promoters',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'label',label,'agency_id',agency_id,'sector_id',sector_id,'store_id',store_id) order by lower(label),id,store_id),'[]')
+    from field_reporting.photo_promoter_options()),
+  'brands',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'label',field_reporting.photo_clean_text(brand)) order by lower(brand),id),'[]')
     from public."GI_brands" where visible is true and guid is not null));
 end $f$;
 revoke all on function field_reporting.photo_context() from public,anon,authenticated;
@@ -44,14 +102,14 @@ revoke all on function field_reporting.photo_path_segment(text) from public,anon
 
 create function field_reporting.prepare_photos(p_request_id uuid,p_details jsonb,p_photos jsonb)
 returns jsonb language plpgsql security definer set search_path='pg_catalog' as $f$
-declare previous field_reporting.photo_submissions; p record; picture_date date; brand_name text; store_name text; destinations jsonb;
+declare previous field_reporting.photo_submissions; p record; picture_date date; brand_name text; store_name text; destinations jsonb; selected_context jsonb;
 begin
  perform field_reporting.check_photo_account();
  if p_request_id is null or jsonb_typeof(p_details) is distinct from 'object'
-   or octet_length(p_details::text)>1000 or jsonb_typeof(p_photos) is distinct from 'array'
+   or octet_length(p_details::text)>12000 or jsonb_typeof(p_photos) is distinct from 'array'
    or octet_length(p_photos::text)>12000 then raise exception 'Envoi invalide.';end if;
  if not(p_details ?& array['date','store_id','brand_id'])
-   or (p_details-array['date','store_id','brand_id'])<>'{}'::jsonb
+   or (p_details-array['date','store_id','brand_id','agency_id','sector_id','promoter_id','comments'])<>'{}'::jsonb
    or jsonb_typeof(p_details->'date') is distinct from 'string'
    or (p_details->>'date') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
    or jsonb_typeof(p_details->'store_id') is distinct from 'number'
@@ -74,8 +132,10 @@ begin
  perform pg_advisory_xact_lock(hashtextextended('field-photo:'||p_request_id::text,0));
  select * into previous from field_reporting.photo_submissions where request_id=p_request_id;
  if found then
+   if previous.details ? 'agency_id' then perform field_reporting.check_photo_selection(p_details);end if;
    if previous.user_id<>auth.uid() or previous.details<>p_details or previous.photos<>p_photos then raise exception 'Référence déjà utilisée avec un autre envoi.';end if;
  else
+   selected_context:=field_reporting.check_photo_selection(p_details);
    if exists(select from jsonb_array_elements(p_photos) x where x->>'label' not in ('Stand','Promoter','Competiton','Backwall','Gondola','Other')) then
      raise exception 'Choisis une légende dans la liste.';
    end if;
@@ -96,7 +156,7 @@ begin
        field_reporting.photo_path_segment(brand_name)||'/'||field_reporting.photo_path_segment(store_name)||'/'||(x->>'id')::uuid||'.'||
        case x->>'mime' when 'image/jpeg' then 'jpg' when 'image/png' then 'png' else 'webp' end)) into destinations
    from jsonb_array_elements(p_photos) x;
-   insert into field_reporting.photo_submissions(request_id,user_id,details,photos,destinations) values(p_request_id,auth.uid(),p_details,p_photos,destinations);
+   insert into field_reporting.photo_submissions(request_id,user_id,details,photos,destinations,selection) values(p_request_id,auth.uid(),p_details,p_photos,destinations,selected_context);
  end if;
  -- Existing reservations retain their original destination across catalogue renames.
  -- Pre-upgrade reservations without a snapshot keep the legacy ID-based path.
@@ -130,11 +190,11 @@ begin
  sequence_name:=pg_get_serial_sequence('public.pictures','id')::regclass;
  perform setval(sequence_name,greatest(coalesce((select max(id) from public.pictures),1),coalesce(pg_sequence_last_value(sequence_name),1)));
  for p in select * from jsonb_to_recordset(prepared->'photos') as x(id uuid,brand_id bigint,name text,mime text,size integer,sha256 text,label text,url text) loop
-   insert into public.pictures(guid,brand_id,brand_guid,store_id,date,label,url,ext,labeljson)
-   values(p.id::text,p.brand_id,selected_brand_guid,(pending.details->>'store_id')::bigint,(pending.details->>'date')::date,p.label,p.url,
+   insert into public.pictures(guid,brand_id,brand_guid,store_id,promoter_id,comments,date,label,url,ext,labeljson)
+   values(p.id::text,p.brand_id,selected_brand_guid,(pending.details->>'store_id')::bigint,(pending.details->>'promoter_id')::bigint,nullif(btrim(pending.details->>'comments'),''),(pending.details->>'date')::date,p.label,p.url,
     case p.mime when 'image/jpeg' then 'jpg' when 'image/png' then 'png' else 'webp' end,
     jsonb_build_object('source','field-report-photos','uploaded_by',p_user_id,'request_id',p_request_id,
-      'original_name',p.name,'content_type',p.mime,'size_bytes',p.size,'sha256',p.sha256)) returning id into picture_id;
+      'original_name',p.name,'content_type',p.mime,'size_bytes',p.size,'sha256',p.sha256)||coalesce(pending.selection,'{}'::jsonb)) returning id into picture_id;
    pictures:=pictures||jsonb_build_array(jsonb_build_object('id',picture_id,'url',p.url,'label',p.label,'brand_id',p.brand_id));
  end loop;
  update field_reporting.photo_submissions set result=jsonb_build_object('pictures',pictures) where request_id=p_request_id returning result into prepared;
