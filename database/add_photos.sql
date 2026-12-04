@@ -2,7 +2,7 @@
 begin;
 create table field_reporting.photo_submissions (
  request_id uuid primary key, user_id uuid not null references auth.users(id),
- details jsonb not null, photos jsonb not null, result jsonb,
+ details jsonb not null, photos jsonb not null, destinations jsonb, result jsonb,
  created_at timestamptz not null default now()
 );
 alter table field_reporting.photo_submissions enable row level security;
@@ -33,9 +33,18 @@ returns jsonb language sql security invoker set search_path='' as $f$ select fie
 revoke all on function public.field_photo_context() from public,anon,authenticated;
 grant execute on function public.field_photo_context(),field_reporting.photo_context() to authenticated;
 
+-- Encode UTF-8 names as a single URL segment (including spaces, accents and /).
+create function field_reporting.photo_path_segment(value text)
+returns text language sql immutable strict set search_path='pg_catalog' as $f$
+ select string_agg(case when b between 65 and 90 or b between 97 and 122 or b between 48 and 57 or b in (45,46,95,126)
+   then chr(b) else '%'||upper(lpad(to_hex(b),2,'0')) end,'' order by i)
+ from (select i,get_byte(convert_to(value,'UTF8'),i) b from generate_series(0,octet_length(convert_to(value,'UTF8'))-1) i) bytes;
+$f$;
+revoke all on function field_reporting.photo_path_segment(text) from public,anon,authenticated;
+
 create function field_reporting.prepare_photos(p_request_id uuid,p_details jsonb,p_photos jsonb)
 returns jsonb language plpgsql security definer set search_path='pg_catalog' as $f$
-declare previous field_reporting.photo_submissions; p record; picture_date date;
+declare previous field_reporting.photo_submissions; p record; picture_date date; brand_name text; store_name text; destinations jsonb;
 begin
  perform field_reporting.check_photo_account();
  if p_request_id is null or jsonb_typeof(p_details) is distinct from 'object'
@@ -67,13 +76,35 @@ begin
  if found then
    if previous.user_id<>auth.uid() or previous.details<>p_details or previous.photos<>p_photos then raise exception 'Référence déjà utilisée avec un autre envoi.';end if;
  else
-   insert into field_reporting.photo_submissions(request_id,user_id,details,photos) values(p_request_id,auth.uid(),p_details,p_photos);
+   if exists(select from jsonb_array_elements(p_photos) x where x->>'label' not in ('Stand','Promoter','Competiton','Backwall','Gondola','Other')) then
+     raise exception 'Choisis une légende dans la liste.';
+   end if;
+   -- Named paths use the picture UUID: never allow another request to overwrite it.
+   for p in select * from jsonb_to_recordset(p_photos) as x(id uuid) order by id loop
+     perform pg_advisory_xact_lock(hashtextextended('field-photo-object:'||p.id::text,0));
+     if exists(select from public.pictures where lower(guid)=p.id::text)
+       or exists(select from field_reporting.photo_submissions reserved
+         cross join lateral jsonb_to_recordset(reserved.photos) as x(id uuid) where x.id=p.id) then
+       raise exception 'Cette référence photo est déjà utilisée. Sélectionne de nouveau la photo.';
+     end if;
+   end loop;
+   select brand into strict brand_name from public."GI_brands" where id=(p_details->>'brand_id')::bigint;
+   select store into strict store_name from public."GI_stores" where id=(p_details->>'store_id')::bigint;
+   if coalesce(length(btrim(brand_name)),0)=0 or coalesce(length(btrim(store_name)),0)=0 then raise exception 'Nom de marque ou de boutique manquant.';end if;
+   select jsonb_agg(x||jsonb_build_object('brand_name',brand_name,'store_name',store_name,
+     'url','https://stpublicclient.blob.core.windows.net/photo/Globe%20TR/Gallerypictures/'||
+       field_reporting.photo_path_segment(brand_name)||'/'||field_reporting.photo_path_segment(store_name)||'/'||(x->>'id')::uuid||'.'||
+       case x->>'mime' when 'image/jpeg' then 'jpg' when 'image/png' then 'png' else 'webp' end)) into destinations
+   from jsonb_array_elements(p_photos) x;
+   insert into field_reporting.photo_submissions(request_id,user_id,details,photos,destinations) values(p_request_id,auth.uid(),p_details,p_photos,destinations);
  end if;
- return jsonb_build_object('result',previous.result,'photos',(
+ -- Existing reservations retain their original destination across catalogue renames.
+ -- Pre-upgrade reservations without a snapshot keep the legacy ID-based path.
+ return jsonb_build_object('result',previous.result,'photos',coalesce(previous.destinations,destinations,(
   select jsonb_agg(x||jsonb_build_object('url','https://stpublicclient.blob.core.windows.net/photo/Globe%20TR/Gallerypictures/FieldReport/'||
     (p_details->>'brand_id')::bigint||'/'||(p_details->>'store_id')::bigint||'/'||p_request_id::text||'/'||(x->>'id')::uuid||'.'||
     case x->>'mime' when 'image/jpeg' then 'jpg' when 'image/png' then 'png' else 'webp' end))
-  from jsonb_array_elements(p_photos) x));
+  from jsonb_array_elements(p_photos) x)));
 end $f$;
 revoke all on function field_reporting.prepare_photos(uuid,jsonb,jsonb) from public,anon,authenticated;
 create function public.prepare_field_report_photos(p_request_id uuid,p_details jsonb,p_photos jsonb)

@@ -36,6 +36,7 @@ try{
    assert.match(route.request().headers()['content-type'],/multipart\/form-data/);
    const body=route.request().postDataBuffer().toString();
    assert.match(body,/2026-11-30/);assert.ok(!body.includes('session_id'));assert.ok(!body.includes('report_id'));
+   assert.match(body,/"label":"Competiton"/);
    if(attempts===1)await heldUpload;
    return attempts===1?route.fulfill({status:502,json:{message:'Échec simulé. Réessaie le même envoi.'}}):route.fulfill({json:{pictures:[{id:1}]}});
   }
@@ -52,7 +53,9 @@ try{
  await page.getByRole('status').filter({hasText:'cinq photos'}).waitFor();
  assert.equal(await page.locator('.photo-card').count(),0);
  await page.getByLabel('Choisir des photos').setInputFiles(file);
- await page.getByLabel('Légende').fill('Rayon fictif');
+ assert.equal(await page.getByLabel('Légende').evaluate(el=>el.value),'Stand');
+ assert.deepEqual(await page.getByLabel('Légende').locator('option').allTextContents(),['Stand','Promoter','Competiton','Backwall','Gondola','Other']);
+ await page.getByLabel('Légende').selectOption('Competiton');
  assert.equal(await page.locator('.photo-card img').evaluate(img=>new Promise(resolve=>img.complete?resolve(img.naturalWidth):img.onload=()=>resolve(img.naturalWidth))),1);
  const output=process.env.PHOTO_SCREENSHOT_DIR;
  if(output)await mkdir(output,{recursive:true});
