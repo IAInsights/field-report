@@ -1,10 +1,12 @@
-import {api,manageResults,sharedResults,testPlanningSql,planningSync,session,logout,signInWithPassword,signInFromInput,consumeCallback,pendingEmail,authMessage} from './auth.js?v=20261201-sql-sync1';
+import {api,manageResults,sharedResults,testPlanningSql,planningSync,session,logout,signInWithPassword,signInFromInput,consumeCallback,pendingEmail,authMessage} from './auth.js?v=20261204-independent-photos2';
 import {promoterListUrl,renderAdmin} from './admin.js?v=20261201-report-status1';
 import {renderReports,renderResults} from './results.js?v=20261201-categories1';
 import {appendReceipts} from './receipts.js?v=20261201-report-status1';
 import {renderTerrain} from './terrain.js?v=20261202-mobile-ui1';
 import {usesPlanningLocations} from './planning.js?v=20261130-terminals1';
 import {icon} from './icons.js';
+import {photoContext,uploadPhotos} from './auth.js?v=20261204-independent-photos2';
+import {renderPhotos,clearPhotoDraft,photoBusy,hasPhotoDraft} from './photos.js?v=20261204-independent-photos2';
 
 const main=document.getElementById('main'), nav=document.getElementById('nav');
 let me=null, renderIndex=0, timer;
@@ -20,7 +22,7 @@ async function copyLink(report){
   try{await navigator.clipboard.writeText(link);toast('Lien terrain copié.');}
   catch{const d=node('dialog','dialog-card');const l=node('label','field','Lien terrain');const input=node('input');input.readOnly=true;input.value=link;l.append(input);d.append(l,btn('Fermer',()=>d.close()));document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();input.select();}
 }
-function go(view='reports',id){const url=new URL('./',location.href);if(view==='terrain')url.searchParams.set('report',id);else if(view!=='reports'){url.searchParams.set('view',view);if(id)url.searchParams.set('id',id);}history.pushState(null,'',url);void render();}
+function go(view='reports',id){if(photoBusy()){toast('Patiente jusqu’à la fin de l’envoi des photos.');return;}const url=new URL('./',location.href);if(view==='terrain')url.searchParams.set('report',id);else if(view!=='reports'){url.searchParams.set('view',view);if(id)url.searchParams.set('id',id);}history.pushState(null,'',url);void render();}
 function clientUrl(token) {
   const url=new URL('./',location.href);url.searchParams.set('view','client');
   url.hash=new URLSearchParams({partage:token}).toString();
@@ -30,7 +32,7 @@ function drawNav(){
   nav.replaceChildren();nav.classList.toggle('member-nav',!me?.admin);if(!session())return;
   const email=session().user.email||'';const home=btn(me?.admin?'Formulaires':'Mes rapports',()=>go(),'nav-link');
   home.prepend(icon('grid',17));const profile=node('span','profile-chip');profile.title=email;const initials=(email.split('@')[0]||'').slice(0,2).toUpperCase();profile.append(node('span','avatar',initials),node('span','profile-name',email));
-  const exit=btn('',async()=>{try{await logout();}catch{ /* local session already cleared */ }me=null;void render();},'nav-icon');
+  const exit=btn('',async()=>{if(photoBusy()){toast('Patiente jusqu’à la fin de l’envoi des photos.');return;}if(hasPhotoDraft()&&!window.confirm('Quitter et effacer la sélection de photos de cet onglet ?'))return;clearPhotoDraft();try{await logout();}catch{ /* local session already cleared */ }me=null;void render();},'nav-icon');
   exit.title='Se déconnecter';exit.setAttribute('aria-label','Se déconnecter');exit.append(icon('logout'));nav.append(home);
   if(me?.admin && email.toLowerCase()==='ialmeida@globe-groupe.com') {
     const reports=btn('Rapports',()=>go('rapports'),'nav-link');
@@ -39,6 +41,9 @@ function drawNav(){
     nav.append(reports);
   }
   nav.append(profile);
+  const photos=btn('Ajouter des photos',()=>go('photos'),'nav-link photo-nav');
+  if(new URL(location.href).searchParams.get('view')==='photos')photos.setAttribute('aria-current','page');
+  nav.append(photos);
   if(isPlanningManager()) {
     const planning=btn('Planning SQL',()=>go('planning'),'nav-link');
     planning.prepend(icon('grid',17));planning.title='Connexion et actualisation du planning SQL';
@@ -290,7 +295,11 @@ async function render(){
   try {
     me=await api('me');if(ix!==renderIndex)return;drawNav();
     const slug=url.searchParams.get('report'),id=url.searchParams.get('id');
-    if(view==='planning'){
+    if(view==='photos'){
+      document.title='Ajouter des photos · Field Report';
+      await renderPhotos(area,{load:photoContext,upload:uploadPhotos,userId:session().user.id,isCurrent});
+    }
+    else if(view==='planning'){
       document.title='Planning SQL · Field Report';
       area.replaceChildren();
       if(isPlanningManager()) {
@@ -345,7 +354,8 @@ window.addEventListener('hashchange',()=>{
 window.addEventListener('pageshow',event=>{
   if(event.persisted && new URL(location.href).searchParams.get('view')==='client')void render();
 });
-window.addEventListener('field:signout',()=>{me=null;void render();});
+window.addEventListener('field:signout',()=>{clearPhotoDraft();me=null;void render();});
+window.addEventListener('beforeunload',event=>{if(hasPhotoDraft()){event.preventDefault();event.returnValue='';}});
 document.getElementById('home').onclick=e=>{e.preventDefault();if(new URL(location.href).searchParams.get('view')!=='client')go();};
 document.querySelector('.skip').onclick=e=>{e.preventDefault();main.focus();};
 try {

@@ -9,3 +9,30 @@ Site mobile de collecte et de gestion des rapports terrain de GLOBE Travel Retai
 3. Enregistrer, prévisualiser et publier le formulaire. Depuis **Gérer les accès**, sélectionner les adresses des membres de l’équipe dans la liste des comptes existants, puis copier le lien terrain.
 
 Les questionnaires et leurs réponses sont conservés dans Supabase. Les utilisateurs voient les rapports qui leur sont attribués. Les fichiers statiques sont dans `docs/`.
+
+## Ajouter des photos
+
+Le bouton **Ajouter des photos**, visible aussi sur mobile, ouvre un formulaire indépendant. Il contient une date modifiable (aujourd’hui à Paris par défaut), une boutique, une marque, des photos et une légende par photo. Il fonctionne sans rapport, session, campagne, planning ou prise de poste. La boutique et la marque sont choisies une seule fois pour l’envoi ; les listes utilisent le catalogue GI visible, sans marque prédéfinie.
+
+Le formulaire accepte jusqu’à cinq JPEG, PNG ou WebP de 5 Mo chacune, avec aperçu et retrait individuel. Le bouton caméra utilise la caméra arrière lorsque le téléphone le permet ; convertir les HEIC avant leur ajout. Changer la date, la boutique ou la marque conserve les photos sélectionnées.
+
+Le stockage conserve le conteneur Azure existant et le préfixe Globe TR/Gallerypictures/FieldReport/<brand_id>/<store_id>/<request_id>/<photo_id>.<ext>. Les métadonnées de galerie sont enregistrées dans public.pictures : guid, brand_id, brand_guid, store_id, date, label, url et ext. labeljson contient source=field-report-photos, uploaded_by, request_id, nom original, type, taille et SHA-256. Aucun identifiant de rapport ou de session n’est écrit ; aucun promoteur ou shift n’est déduit artificiellement. La date enregistrée est exactement celle du formulaire.
+
+Le serveur exige un compte Field Report actif et confirmé, vérifie que la boutique et la marque sont visibles dans le catalogue et réserve chaque envoi avec un identifiant unique. Une marque doit posséder un GUID pour être compatible avec les galeries. Après contrôle du type réel et du SHA-256 des images, le serveur transfère les fichiers Azure puis écrit les métadonnées et le reçu dans une seule transaction. La finalisation est réservée au service serveur et revérifie les droits. Aucun secret Azure n’est envoyé au navigateur.
+
+### Installation et activation
+
+1. Tester database/add_photos.sql sur une base de développement avec le catalogue et le schéma Field Report, puis l’appliquer au projet cible lors du déploiement. C’est une installation unique, non réexécutable. Elle ajoute uniquement la table privée photo_submissions et les fonctions photo. Aucune table de rapport ou session n’est nécessaire au flux photo.
+2. Déployer supabase/functions/field-report-photos/index.js et upload-handler.js. La configuration verify_jwt=false s’applique uniquement à cette fonction ; le handler vérifie lui-même le bearer auprès de /auth/v1/user avant toute réservation ou tout transfert.
+3. Réutiliser le secret serveur AZURE_BLOB_SAS_TOKEN ou AZURE_STORAGE_SAS_TOKEN et les variables Supabase standard. Vérifier en recette que le SAS autorise le préfixe FieldReport/. Ne jamais ajouter de secret aux fichiers du site.
+4. Publier docs après l’activation du serveur. Le site utilise GitHub Pages depuis main/docs : fusionner la branche publie donc le site.
+
+Les imports historiques peuvent laisser la séquence pictures en retard : la finalisation la réaligne sous verrou avant de créer les identifiants. Une reprise avec le même identifiant ne crée pas de doublons. Après un échec, garder l’onglet ouvert et utiliser **Réessayer le même envoi**. Les fichiers et les champs restent figés jusqu’au reçu ou à l’effacement explicite. La navigation interne conserve la sélection ; une fermeture ou actualisation peut la perdre malgré l’avertissement du navigateur.
+
+Un abandon après transfert peut laisser des fichiers Azure sans lignes pictures. La réservation privée conserve le manifeste pour une reprise ou un nettoyage administrateur ultérieur. Effacer la sélection ne supprime aucun fichier déjà reçu.
+
+### Vérification sans production
+
+Après pnpm install --frozen-lockfile, pnpm test exécute les tests du handler avec réseau simulé et du SQL dans PostgreSQL embarqué local (PGlite). Les tests SQL créent uniquement les comptes, le catalogue et pictures, sans aucune table de rapport/session, pour vérifier l’indépendance du formulaire, la date choisie, les droits, l’atomicité et les reprises.
+
+node tests/photo-mobile.mjs utilise Playwright et un navigateur local. Les variables optionnelles PLAYWRIGHT_MODULE, PLAYWRIGHT_EXECUTABLE et PHOTO_SCREENSHOT_DIR sélectionnent le runtime, le navigateur et le dossier des captures. Tous les fichiers du site et appels distants sont servis par interception, sans réseau. Le test vérifie les largeurs 320/390/768 px, les champs indépendants, l’aperçu compatible CSP, les limites de sélection et la reprise après erreur/navigation. La caméra réelle iOS/Android et l’écriture Azure restent à valider en recette.

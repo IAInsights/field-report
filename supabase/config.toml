@@ -1,0 +1,3 @@
+[functions.field-report-photos]
+# The handler verifies the bearer with /auth/v1/user before any reservation or PUT.
+verify_jwt = false
