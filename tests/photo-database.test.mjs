@@ -48,8 +48,9 @@ test('independent form works with no report/session tables and preserves the sel
   const catalog=(await db.query('select public.field_photo_context() as value')).rows[0].value;
   assert.deepEqual(catalog.brands,[{id:574,label:'Marque fictive'}]);
   assert.equal(catalog.agencies.length,2);assert.equal(catalog.sectors.length,3);assert.equal(catalog.stores.length,3);
-  assert.deepEqual(catalog.promoters.find(p=>p.store_id===32465),{id:99,label:'JANE DOE',agency_id:5,sector_id:11,store_id:32465});
-  assert.equal(catalog.promoters.filter(p=>p.store_id===32465).length,1);
+  assert.deepEqual(catalog.promoters.find(p=>p.id===99),{id:99,label:'JANE DOE',agency_id:5,sector_id:null,store_id:null});
+  assert.equal(catalog.promoters.filter(p=>p.id===99).length,1);
+  assert.ok(catalog.promoters.some(p=>p.id===101&&p.agency_id===5));
   const prepared=(await prepare(db)).rows[0].value;
   assert.match(prepared.photos[0].url,/Gallerypictures\/Marque%20fictive\/Boutique%20fictive\//);
   await assert.rejects(finish(db),/permission denied/);
@@ -132,6 +133,7 @@ test('upgrade migration preserves existing reservations and enables named folder
   await db.query('insert into field_reporting.photo_submissions(request_id,user_id,details,photos) values($1,$2,$3,$4)',[requestId,actor,legacy,old]);
   await db.exec(await readFile(new URL('../database/photo_named_folders.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../database/photo_dynamic_catalogue.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../database/photo_promoters_by_agency.sql',import.meta.url),'utf8'));
   await db.exec('set role authenticated;');
   assert.match((await prepare(db,legacy,old)).rows[0].value.photos[0].url,/Gallerypictures\/FieldReport\/574\/32465\//);
   assert.match((await prepare(db,details,[{...photo,id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'}],'99999999-9999-4999-8999-999999999999')).rows[0].value.photos[0].url,/Gallerypictures\/Marque%20fictive\/Boutique%20fictive\//);
@@ -152,13 +154,23 @@ test('a fresh request cannot overwrite an existing or reserved picture UUID',asy
 
 test('agency, sector, store and active promoter relationships are enforced by the server',async()=>{
  const db=await fixture();try{
-  for(const change of [{agency_id:6},{sector_id:12},{store_id:89},{promoter_id:100},{promoter_id:101},{promoter_id:102},{promoter_id:103}])
+  for(const change of [{agency_id:6},{sector_id:12},{store_id:89},{promoter_id:100},{promoter_id:102},{promoter_id:103}])
     await assert.rejects(prepare(db,{...details,...change}),/indisponible/);
   await assert.rejects(prepare(db,{date:details.date,store_id:details.store_id,brand_id:details.brand_id}),/Actualise/);
   await assert.rejects(prepare(db,{...details,comments:'x'.repeat(2001)}),/2 000/);
   await assert.rejects(prepare(db,{...details,comments:null}),/Actualise/);
   await prepare(db);await db.exec('reset role;update "GI_promoters" set "Active"=false where id=99;set role service_role;');
   await assert.rejects(finish(db),/indisponible/);
+ }finally{await db.close();}
+});
+
+test('active agency promoters without assignments can submit for any sector/store in their agency',async()=>{
+ const db=await fixture();try{
+  await prepare(db,{...details,promoter_id:101});
+  await db.exec('reset role;set role service_role;');await finish(db);await db.exec('reset role;');
+  assert.equal((await db.query('select promoter_id from pictures')).rows[0].promoter_id,101);
+  await db.exec('set role authenticated;');
+  await prepare(db,{...details,sector_id:13,store_id:90,promoter_id:101},[{...photo,id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'}],'99999999-9999-4999-8999-999999999999');
  }finally{await db.close();}
 });
 test('comments and the selected promoter are written to every photo in the batch',async()=>{
