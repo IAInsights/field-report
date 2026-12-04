@@ -45,6 +45,6 @@ Les boutiques suivent Agence → Secteur → Boutique. Le promoteur dépend uniq
 
 Pour mettre à jour la version avec dossiers nommés, appliquer uniquement database/photo_dynamic_catalogue.sql. Les réservations antérieures restent rejouables avec leur format initial. Les nouveaux envois exigent les choix agence/secteur/promoteur et le champ commentaires (vide autorisé).
 
-Chaque liste déroulante, y compris la légende, possède une recherche insensible à la casse et aux accents. Elle conserve la sélection courante pendant la recherche et permet de choisir un résultat unique avec Entrée, ou d’effacer la recherche avec Échap. Les listes natives restent disponibles sur mobile. Le bouton « Prendre une photo » est retiré ; les commentaires sont placés juste après les photos.
+Chaque liste déroulante, y compris la légende, affiche une seule commande fermée. À son ouverture, la recherche apparaît dans le panneau avec les choix, sans champ séparé au-dessus. La recherche ignore la casse et les accents et conserve la sélection tant qu’un choix n’est pas validé. Les flèches, Début/Fin et Entrée permettent la sélection au clavier ; Échap ferme le panneau et rend le focus à la commande. Tabulation et un clic extérieur le ferment également. Les sélections, IDs et règles métier existants sont conservés. Le bouton « Prendre une photo » est retiré ; les commentaires sont placés juste après les photos.
 
 Depuis la version agence/secteur, appliquer uniquement database/photo_promoters_by_agency.sql pour assouplir le filtre promoteur côté serveur.
