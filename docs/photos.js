@@ -1,4 +1,5 @@
 import {el, button} from './field-controls.js?v=20261130-report1';
+import {searchableSelect,setSearchableOptions} from './photo-select-search.js?v=20261204-photo-search5';
 
 export const MAX_PHOTOS=5, MAX_BYTES=5*1024*1024;
 export const PHOTO_LABELS=['Stand','Promoter','Competiton','Backwall','Gondola','Other'];
@@ -53,21 +54,21 @@ export async function renderPhotos(root,{load,upload,userId,isCurrent=()=>true})
   const date=el('input'),agency=el('select'),sector=el('select'),store=el('select'),promoter=el('select'),brand=el('select'),comments=el('textarea'),list=el('div','photo-list');
   date.type='date';for(const input of [date,agency,sector,store,promoter,brand])input.required=true;
   comments.maxLength=2000;comments.rows=3;comments.placeholder='Informations complémentaires (facultatif)';
-  function field(text,input){const label=el('label','field');input.setAttribute('aria-label',text);label.append(el('span','',text),input);return label;}
+  function field(text,input){const label=el('div','field');input.setAttribute('aria-label',text);const title=el('label','',text);input.id ||= 'photo-field-'+crypto.randomUUID();title.htmlFor=input.id;label.append(title,input.tagName==='SELECT'?searchableSelect(input,text):input);return label;}
   function option(select,value,text){const o=el('option','',text);o.value=value;select.append(o);}
-  function choices(select,rows,placeholder,kind){const selected=select.value;select.replaceChildren();option(select,'',placeholder);for(const row of catalogueOptions(rows,kind))option(select,row.id,row.label);select.value=selected;select.disabled=!rows.length;}
+  function choices(select,rows,placeholder,kind){setSearchableOptions(select,catalogueOptions(rows,kind),placeholder,!rows.length);}
   choices(agency,catalog.agencies,'Choisir une agence');
   choices(brand,catalog.brands,'Choisir une marque');
   const scopeHint=el('p','muted');scopeHint.setAttribute('role','status');
   function updateScope(){
     choices(sector,catalog.sectors.filter(row=>String(row.agency_id)===agency.value),'Choisir un secteur');
     choices(store,catalog.stores.filter(row=>String(row.agency_id)===agency.value&&String(row.sector_id)===sector.value),'Choisir une boutique');
-    choices(promoter,catalog.promoters.filter(row=>String(row.agency_id)===agency.value&&String(row.sector_id)===sector.value&&String(row.store_id)===store.value),'Choisir un promoteur','promoter');
+    const people=catalog.promoters.filter(row=>String(row.agency_id)===agency.value);
+    choices(promoter,people,'Choisir un promoteur','promoter');
     state.agencyId=agency.value;state.sectorId=sector.value;state.storeId=store.value;state.promoterId=promoter.value;
-    scopeHint.textContent=!agency.value?'Choisis une agence pour afficher les secteurs.':!sector.value?'Choisis un secteur pour afficher les boutiques.':!store.value?'Choisis une boutique pour afficher les promoteurs.':promoter.options.length===1?'Aucun promoteur actif lié à cette boutique pour cette agence. Contacte le responsable du site.':'';
+    scopeHint.textContent=!agency.value?'Choisis une agence pour afficher les secteurs et promoteurs.':!people.length?'Aucun promoteur actif pour cette agence. Contacte le responsable du site.':!sector.value?'Choisis un secteur pour afficher les boutiques.':'Tous les promoteurs actifs de l’agence sont disponibles.';
   }
   const files=el('input');files.type='file';files.accept='image/jpeg,image/png,image/webp';files.multiple=true;
-  const camera=el('input');camera.type='file';camera.accept='image/jpeg,image/png,image/webp';camera.setAttribute('capture','environment');
   function lock(){fields.disabled=state.busy||!!state.retry;send.disabled=state.busy||!state.photos.length;send.textContent=state.busy?'Envoi en cours…':state.retry?'Réessayer le même envoi':'Enregistrer les photos';discard.disabled=state.busy;}
   function paintPhotos(){
     list.replaceChildren();
@@ -83,8 +84,8 @@ export async function renderPhotos(root,{load,upload,userId,isCurrent=()=>true})
   function resetSelection(){for(const p of state.photos)URL.revokeObjectURL(p.preview);state.photos=[];paintPhotos();}
   date.onchange=()=>{state.date=date.value;};
   agency.onchange=()=>{sector.value='';store.value='';promoter.value='';updateScope();};
-  sector.onchange=()=>{store.value='';promoter.value='';updateScope();};
-  store.onchange=()=>{promoter.value='';updateScope();};
+  sector.onchange=()=>{store.value='';updateScope();};
+  store.onchange=()=>{updateScope();};
   promoter.onchange=()=>{state.promoterId=promoter.value;};
   brand.onchange=()=>{state.brandId=brand.value;};
   comments.oninput=()=>{state.comments=comments.value;};
@@ -96,8 +97,8 @@ export async function renderPhotos(root,{load,upload,userId,isCurrent=()=>true})
     }catch(error){status.textContent=error.message;}
     input.value='';
   }
-  files.onchange=()=>selectPhotos(files);camera.onchange=()=>selectPhotos(camera);
-  fields.append(field('Date',date),field('Agence',agency),field('Secteur',sector),field('Boutique',store),field('Promoteur',promoter),scopeHint,field('Marque',brand),field('Commentaires',comments),field('Choisir des photos',files),field('Prendre une photo',camera),el('p','muted','5 photos maximum · 5 Mo chacune · JPEG, PNG ou WebP'),list);
+  files.onchange=()=>selectPhotos(files);
+  fields.append(field('Date',date),field('Agence',agency),field('Secteur',sector),field('Boutique',store),field('Promoteur',promoter),scopeHint,field('Marque',brand),field('Choisir des photos',files),el('p','muted','5 photos maximum · 5 Mo chacune · JPEG, PNG ou WebP'),list,field('Commentaires',comments));
   const send=el('button','btn primary','Enregistrer les photos');send.type='submit';
   const discard=button('Effacer la sélection',()=>{
     if(state.retry&&!window.confirm('Un envoi peut être en attente. Effacer la sélection ne supprime pas les photos déjà reçues. Continuer ?'))return;

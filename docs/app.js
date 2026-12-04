@@ -1,12 +1,12 @@
-import {api,manageResults,sharedResults,testPlanningSql,planningSync,session,logout,signInWithPassword,signInFromInput,consumeCallback,pendingEmail,authMessage} from './auth.js?v=20261204-photo-dynamic4';
+import {api,manageResults,sharedResults,testPlanningSql,planningSync,session,logout,signInWithPassword,signInFromInput,consumeCallback,pendingEmail,authMessage} from './auth.js?v=20261204-photo-search5';
 import {promoterListUrl,renderAdmin} from './admin.js?v=20261201-report-status1';
 import {renderReports,renderResults} from './results.js?v=20261201-categories1';
 import {appendReceipts} from './receipts.js?v=20261201-report-status1';
 import {renderTerrain} from './terrain.js?v=20261202-mobile-ui1';
 import {usesPlanningLocations} from './planning.js?v=20261130-terminals1';
 import {icon} from './icons.js';
-import {photoContext,uploadPhotos} from './auth.js?v=20261204-photo-dynamic4';
-import {renderPhotos,clearPhotoDraft,photoBusy,hasPhotoDraft} from './photos.js?v=20261204-photo-dynamic4';
+import {photoContext,uploadPhotos} from './auth.js?v=20261204-photo-search5';
+import {renderPhotos,clearPhotoDraft,photoBusy,hasPhotoDraft} from './photos.js?v=20261204-photo-search5';
 
 const main=document.getElementById('main'), nav=document.getElementById('nav');
 let me=null, renderIndex=0, timer;

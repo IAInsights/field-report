@@ -34,14 +34,10 @@ language sql stable set search_path='pg_catalog' as $f$
   select p.id,p.company_id from public."GI_promoters" p where p.company_id is not null
    and not exists(select from public.gi_promoter_company_map m where m.promoter_id=p.id)
  )
- select distinct p.id,field_reporting.photo_clean_text(coalesce(nullif(btrim(p.full_name),''),concat_ws(' ',p."first name",p."last name"))),
-   c.id,sec.id,s.id
+ select distinct p.id,coalesce(nullif(field_reporting.photo_clean_text(coalesce(nullif(btrim(p.full_name),''),concat_ws(' ',p."first name",p."last name"))),''),'Promoteur #'||p.id),
+   c.id,null::bigint,null::bigint
  from memberships m join public."GI_promoters" p on p.id=m.promoter_id and p."Active" is true
- join public."GI_company" c on c.id=m.company_id and c.active is true
- join public."GI_ScheduleV2" g on g.promoter_id=p.id
- join public."GI_stores" s on s.id=g.pos_id and s.visible is true
- join public."Sector" sec on sec.id=s."Sector_id" and sec.companyid=c.id
- where nullif(field_reporting.photo_clean_text(coalesce(nullif(btrim(p.full_name),''),concat_ws(' ',p."first name",p."last name"))),'') is not null;
+ join public."GI_company" c on c.id=m.company_id and c.active is true;
 $f$;
 revoke all on function field_reporting.photo_promoter_options() from public,anon,authenticated;
 
@@ -61,9 +57,10 @@ begin
    'sector_id',sec.id,'sector_name',field_reporting.photo_clean_text(sec."Name"),
    'promoter_id',p.id,'promoter_name',initcap(p.label)) into selected
  from field_reporting.photo_promoter_options() p
- join public."GI_company" c on c.id=p.agency_id join public."Sector" sec on sec.id=p.sector_id
- where p.agency_id=(details->>'agency_id')::bigint and p.sector_id=(details->>'sector_id')::bigint
-   and p.store_id=(details->>'store_id')::bigint and p.id=(details->>'promoter_id')::bigint;
+ join public."GI_company" c on c.id=p.agency_id
+ join public."Sector" sec on sec.id=(details->>'sector_id')::bigint and sec.companyid=c.id
+ join public."GI_stores" s on s.id=(details->>'store_id')::bigint and s."Sector_id"=sec.id and s.visible is true
+ where p.agency_id=(details->>'agency_id')::bigint and p.id=(details->>'promoter_id')::bigint;
  if selected is null then raise exception using errcode='42501',message='Agence, secteur, boutique ou promoteur indisponible. Actualise les listes.';end if;
  return selected;
 end $f$;
