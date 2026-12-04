@@ -1,5 +1,5 @@
 import {el, button} from './field-controls.js?v=20261130-report1';
-import {searchableSelect,setSearchableOptions} from './photo-select-search.js?v=20261204-photo-search5';
+import {searchableSelect,setSearchableOptions,syncSearchableSelect,closePhotoDropdown} from './photo-select-search.js?v=20261204-photo-popup6';
 
 export const MAX_PHOTOS=5, MAX_BYTES=5*1024*1024;
 export const PHOTO_LABELS=['Stand','Promoter','Competiton','Backwall','Gondola','Other'];
@@ -54,7 +54,7 @@ export async function renderPhotos(root,{load,upload,userId,isCurrent=()=>true})
   const date=el('input'),agency=el('select'),sector=el('select'),store=el('select'),promoter=el('select'),brand=el('select'),comments=el('textarea'),list=el('div','photo-list');
   date.type='date';for(const input of [date,agency,sector,store,promoter,brand])input.required=true;
   comments.maxLength=2000;comments.rows=3;comments.placeholder='Informations complémentaires (facultatif)';
-  function field(text,input){const label=el('div','field');input.setAttribute('aria-label',text);const title=el('label','',text);input.id ||= 'photo-field-'+crypto.randomUUID();title.htmlFor=input.id;label.append(title,input.tagName==='SELECT'?searchableSelect(input,text):input);return label;}
+  function field(text,input){const label=el('div','field');input.setAttribute('aria-label',text);const title=el('label','',text);input.id ||= 'photo-field-'+crypto.randomUUID();const control=input.tagName==='SELECT'?searchableSelect(input,text):input;title.htmlFor=input.tagName==='SELECT'?input.id+'-trigger':input.id;label.append(title,control);return label;}
   function option(select,value,text){const o=el('option','',text);o.value=value;select.append(o);}
   function choices(select,rows,placeholder,kind){setSearchableOptions(select,catalogueOptions(rows,kind),placeholder,!rows.length);}
   choices(agency,catalog.agencies,'Choisir une agence');
@@ -69,7 +69,7 @@ export async function renderPhotos(root,{load,upload,userId,isCurrent=()=>true})
     scopeHint.textContent=!agency.value?'Choisis une agence pour afficher les secteurs et promoteurs.':!people.length?'Aucun promoteur actif pour cette agence. Contacte le responsable du site.':!sector.value?'Choisis un secteur pour afficher les boutiques.':'Tous les promoteurs actifs de l’agence sont disponibles.';
   }
   const files=el('input');files.type='file';files.accept='image/jpeg,image/png,image/webp';files.multiple=true;
-  function lock(){fields.disabled=state.busy||!!state.retry;send.disabled=state.busy||!state.photos.length;send.textContent=state.busy?'Envoi en cours…':state.retry?'Réessayer le même envoi':'Enregistrer les photos';discard.disabled=state.busy;}
+  function lock(){fields.disabled=state.busy||!!state.retry;for(const select of host.querySelectorAll('select'))syncSearchableSelect(select);if(fields.disabled)closePhotoDropdown();send.disabled=state.busy||!state.photos.length;send.textContent=state.busy?'Envoi en cours…':state.retry?'Réessayer le même envoi':'Enregistrer les photos';discard.disabled=state.busy;}
   function paintPhotos(){
     list.replaceChildren();
     for(const p of state.photos){
