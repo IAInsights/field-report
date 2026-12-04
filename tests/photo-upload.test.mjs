@@ -11,7 +11,7 @@ const environment = {
   SUPABASE_URL: 'https://example.supabase.co', SUPABASE_ANON_KEY: 'public-key',
   SUPABASE_SERVICE_ROLE_KEY: 'eyJserver-only', AZURE_BLOB_SAS_TOKEN: 'sig=test-secret',
 };
-const receipt = { report_id: requestId, sales: 9, questionnaire: 1, prices: 0, pictures: [{ id: 99, url: pictureUrl }] };
+const receipt = { pictures: [{ id: 99, url: pictureUrl }] };
 
 async function fixture({ azureStatus = 201, finishStatus = 200, alreadySaved = false, bytes = png, denied = false, preparedUrl = pictureUrl, corruptHash = false, emptyPrepared = false } = {}) {
   const hash = Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex');
@@ -42,14 +42,14 @@ async function fixture({ azureStatus = 201, finishStatus = 200, alreadySaved = f
     },
   });
   const form = new FormData();
-  form.set('submission', JSON.stringify({ request_id: requestId, visit: { store_id: 32465 }, photos: [{...photo,...(corruptHash?{sha256:'0'.repeat(64)}:{})}] }));
+  form.set('submission', JSON.stringify({ request_id: requestId, details: { date: '2026-12-01', store_id: 32465, brand_id: 574 }, photos: [{...photo,...(corruptHash?{sha256:'0'.repeat(64)}:{})}] }));
   form.set(photoId, new Blob([bytes], { type: 'image/png' }), 'Shelf.png');
   return { calls, response: await handler(new Request('https://example.test', {
     method: 'POST', headers: { Authorization: 'Bearer user-token' }, body: form,
   })) };
 }
 
-test('uploads image bytes before committing report metadata and returns the saved receipt', async () => {
+test('uploads image bytes before committing photo metadata and returns the saved receipt', async () => {
   const { calls, response } = await fixture();
   assert.equal(response.status, 200);
   const body = await response.text();
@@ -59,7 +59,7 @@ test('uploads image bytes before committing report metadata and returns the save
   assert.ok(!body.includes('test-secret'));
 });
 
-test('Azure failure prevents report finalization', async () => {
+test('Azure failure prevents photo finalization', async () => {
   const { calls, response } = await fixture({ azureStatus: 403 });
   assert.equal(response.status, 502);
   assert.ok(!calls.some(call => call.url.endsWith('/finish_field_report_photos')));

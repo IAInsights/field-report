@@ -1,21 +1,11 @@
 // Run with PLAYWRIGHT_MODULE pointing to an installed playwright entry if needed.
 // All Supabase calls are intercepted; only synthetic one-pixel files are selected.
 import assert from 'node:assert/strict';
-import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=fileURLToPath(new URL('../docs/',import.meta.url));
-const server=createServer(async(req,res)=>{
- try{
-  const file=path.join(root,new URL(req.url,'http://localhost').pathname.replace(/^\//,'')||'index.html');
-  if(!file.startsWith(root))throw Error();
-  res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.svg')?'image/svg+xml':'text/html');
-  res.end(await readFile(file));
- }catch{res.writeHead(404);res.end();}
-});
-await new Promise(r=>server.listen(0,'127.0.0.1',r));
 let browser;
 try{
  browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_EXECUTABLE}:process.env.PLAYWRIGHT_CHANNEL?{channel:process.env.PLAYWRIGHT_CHANNEL}:{})});
@@ -30,23 +20,32 @@ try{
  const heldUpload=new Promise(resolve=>{releaseUpload=resolve;});
  await context.route('**/*',async route=>{
   const url=new URL(route.request().url());
-  if(url.hostname==='127.0.0.1')return route.continue();
+  // Serve local assets from memory too; this test requires no network access.
+  if(url.hostname==='field-report.test'){
+   const file=path.join(root,url.pathname.replace(/^\//,'')||'index.html');
+   assert.ok(file.startsWith(root));
+   return route.fulfill({body:await readFile(file),contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.svg')?'image/svg+xml':'text/html'});
+  }
   external.push(url.pathname);
   if(url.pathname==='/rest/v1/rpc/field_api')return route.fulfill({json:{admin:false,email:'fictif@example.invalid'}});
-  if(url.pathname==='/rest/v1/rpc/field_photo_context')return route.fulfill({json:[{
-   id:'33333333-3333-4333-8333-333333333333',title:'Rapport de démonstration',date:'2026-12-01',promoter_name:'Personne fictive',terminal_label:'Boutique fictive',
-   stores:[{id:32465,label:'Boutique fictive',brands:[{id:574,label:'Bollinger'}]}]
-  }]});
+  if(url.pathname==='/rest/v1/rpc/field_photo_context')return route.fulfill({json:{
+   stores:[{id:32465,label:'Boutique fictive'}],brands:[{id:574,label:'Marque fictive'}]
+  }});
   if(url.pathname==='/functions/v1/field-report-photos'){
    attempts++;
    assert.match(route.request().headers()['content-type'],/multipart\/form-data/);
+   const body=route.request().postDataBuffer().toString();
+   assert.match(body,/2026-11-30/);assert.ok(!body.includes('session_id'));assert.ok(!body.includes('report_id'));
    if(attempts===1)await heldUpload;
    return attempts===1?route.fulfill({status:502,json:{message:'Échec simulé. Réessaie le même envoi.'}}):route.fulfill({json:{pictures:[{id:1}]}});
   }
   throw Error('Unexpected external request '+url.pathname);
  });
- await page.goto(`http://127.0.0.1:${server.address().port}/?view=photos`);
- await page.getByLabel('Rapport et journée').selectOption('33333333-3333-4333-8333-333333333333');
+ await page.goto('https://field-report.test/?view=photos');
+ assert.equal(await page.getByLabel('Rapport et journée').count(),0);
+ await page.getByLabel('Date',{exact:true}).fill('2026-11-30');
+ await page.getByLabel('Boutique',{exact:true}).selectOption('32465');
+ await page.getByLabel('Marque',{exact:true}).selectOption('574');
  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jmZkAAAAASUVORK5CYII=','base64');
  const file={name:'rayon-fictif.png',mimeType:'image/png',buffer:png};
  await page.getByLabel('Choisir des photos').setInputFiles(Array.from({length:6},()=>file));
@@ -77,4 +76,4 @@ try{
  assert.equal(attempts,2);assert.equal(await page.locator('.photo-card').count(),0);assert.deepEqual(errors,[]);
  console.log('Mobile: 320/390/768 px, CSP preview, file limits, accessible labels, 44px controls, failure/retry/success: OK');
  console.log('All '+external.length+' simulated remote requests intercepted; no production upload.');
-}finally{await browser?.close();await new Promise(r=>server.close(r));}
+}finally{await browser?.close();}

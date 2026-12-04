@@ -121,13 +121,13 @@ export function createHandler({ env, fetch: fetcher = fetch, crypto: cryptograph
         if (!response.ok) {
         const status = [401,403].includes(response.status) ? response.status : response.status >= 500 ? 503 : 400;
           throw new UploadError(server ? "Enregistrement non confirmé. Réessaie le même envoi." :
-            result?.message || "Les droits du rapport ne peuvent pas être vérifiés.", status);
+            result?.message || "Les informations du formulaire ne peuvent pas être vérifiés.", status);
         }
         return result;
       }
 
       const prepared = await rpc("prepare_field_report_photos", {
-        p_request_id: submission.request_id, p_visit: submission.visit, p_photos: submission.photos,
+        p_request_id: submission.request_id, p_details: submission.details, p_photos: submission.photos,
       });
       if (prepared.result) return json(prepared.result);
       const sas = env("AZURE_BLOB_SAS_TOKEN") || env("AZURE_STORAGE_SAS_TOKEN");
@@ -142,7 +142,7 @@ export function createHandler({ env, fetch: fetcher = fetch, crypto: cryptograph
         const original = submission.photos.find(p => p.id === photo.id);
         const extension = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[original?.mime];
         const expectedPath = '/photo/Globe%20TR/Gallerypictures/FieldReport/' + original?.brand_id + '/' +
-          submission.visit?.store_id + '/' + submission.request_id + '/' + photo.id + '.' + extension;
+          submission.details?.store_id + '/' + submission.request_id + '/' + photo.id + '.' + extension;
         if (url.origin !== "https://stpublicclient.blob.core.windows.net" ||
             url.pathname !== expectedPath || url.search || url.hash || !images.has(photo.id) ||
             original?.sha256 !== photo.sha256 || original?.mime !== photo.mime || original?.size !== photo.size) {
