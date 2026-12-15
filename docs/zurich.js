@@ -1,7 +1,7 @@
 import {zurichRequest as post} from './auth.js?v=zurich1';
 export let busy=false;
 export function renderZurich(host,profile,slot,onHome) {
- const preview=!slot.mine || slot.day>profile.today;
+ const preview=!profile.admin && (!slot.mine || Math.abs(Date.parse(slot.day)-Date.parse(profile.today))>86400000);
  const root=host.attachShadow({mode:'open'});
  root.innerHTML="<link rel=\"stylesheet\" href=\"./zurich.css?v=list9\">\n  \n  <main class=\"shell\">\n    <div class=\"intro\">\n      <p class=\"eyebrow\">AVOLTA · ZURICH AIRPORT</p>\n      <h1>Bollinger Zurich Store Check</h1><p id=\"assignment\"></p><p id=\"mode\" role=\"status\"></p>\n      \n    </div>\n    \n    <form id=\"visit\" hidden>\n      <section class=\"panel\" aria-labelledby=\"visit-title\">\n        <div class=\"section-heading\"><span class=\"step\">01</span><h2 id=\"visit-title\">Choose your shop</h2></div>\n        <div class=\"fields\">\n          <fieldset class=\"choice-list\">\n            <legend hidden>Shop</legend>\n            <label><input type=\"radio\" name=\"store_id\" value=\"32465\" required> ZRHL1 · Departures Level 1</label>\n            <label><input type=\"radio\" name=\"store_id\" value=\"32466\"> ZRHL2 · Departures Level 2</label>\n          </fieldset>\n          <input type=\"hidden\" name=\"date\">\n        </div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"products-title\">\n        <div class=\"section-heading\"><span class=\"step\">02</span><h2 id=\"products-title\">Product checks</h2></div>\n        <p class=\"hint\">Tap a value to edit it. Stock defaults to Good stock.</p>\n        <p class=\"message\" id=\"price-status\" role=\"status\"></p>\n        <div id=\"products\"></div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"notes-title\">\n        <div class=\"section-heading\"><span class=\"step\">03</span><h2 id=\"notes-title\">Visit notes</h2></div>\n        <div class=\"fields\">\n          <label>Feedback and recommendations <textarea name=\"feedback\" rows=\"4\" maxlength=\"4000\"></textarea></label>\n          <label>Competitor pricing <textarea name=\"competitor\" rows=\"4\" maxlength=\"4000\"></textarea></label>\n        </div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"photos-title\">\n        <div class=\"section-heading\"><span class=\"step\">04</span><h2 id=\"photos-title\">Visit photos</h2></div>\n        <p class=\"hint\">Add up to five JPEG, PNG or WebP photos, up to 5 MB each.</p>\n        <label>Add photos <input id=\"photo-files\" type=\"file\" accept=\"image/jpeg,image/png,image/webp\" multiple></label>\n        <p id=\"photo-status\" class=\"message\" role=\"status\"></p>\n        <ul id=\"photo-list\" class=\"photo-list\"></ul>\n      </section>\n      <div class=\"submit-panel\">\n        <p id=\"save-status\" class=\"message\" role=\"status\"></p>\n        <button type=\"submit\">Review report</button>\n      </div>\n    </form>\n    <section id=\"receipt\" class=\"panel\" aria-labelledby=\"receipt-title\" hidden>\n      <h2 id=\"receipt-title\">✓ Visit saved</h2>\n      <p id=\"receipt-text\" role=\"status\"></p>\n      <div class=\"metrics\"><div>Units sold<strong id=\"pieces\"></strong></div><div><span id=\"turnover-label\">Turnover</span><strong id=\"turnover\"></strong></div></div>\n\n<div id=\"receipt-photos\" class=\"receipt-photos\" hidden>\n        <h3>Photos saved</h3>\n        <ul id=\"receipt-photo-list\"></ul>\n      </div>\n      \n      <div class=\"receipt-table\">\n        <table>\n          <caption>Product checks sent</caption>\n          <thead><tr><th scope=\"col\">Product</th><th scope=\"col\">Stock</th><th scope=\"col\">Units sold</th><th scope=\"col\">Shelf price</th><th scope=\"col\">Promotion</th></tr></thead>\n          <tbody id=\"receipt-items\"></tbody>\n        </table>\n      </div>\n      <dl class=\"receipt-notes\">\n        <dt>Feedback and recommendations</dt><dd id=\"receipt-feedback\"></dd>\n        <dt>Competitor pricing</dt><dd id=\"receipt-competitor\"></dd>\n      </dl>\n      <p id=\"send-status\" role=\"status\" class=\"message\"></p>\n      <div class=\"return\">\n        <button type=\"button\" id=\"edit\">Edit report</button>\n        <button type=\"button\" id=\"send\">Validate &amp; send report</button>\n        <button type=\"button\" id=\"home\">My reports</button>\n        <button id=\"new-visit\" type=\"button\">Check the other shop</button></div>\n    </section>\n  </main>\n  <datalist id=\"promotion-types\">\n    <option value=\"Percentage discount\"></option>\n    <option value=\"Price reduction\"></option>\n    <option value=\"Multi-buy\"></option>\n    <option value=\"Buy 2, get 1 free\"></option>\n    <option value=\"Member price\"></option>\n  </datalist>\n";
 const catalogue = [
@@ -387,7 +387,7 @@ function showReceipt(saved, visitData) {
   root.querySelector('#new-visit').hidden=!!pending;
   const reason=[
     !slot.mine?'Sign in with the account assigned to this visit.':'',
-    slot.day>profile.today?'Sending opens on '+slot.day+' (Zurich time).':''
+    slot.mine?'Promoters can submit the day before, on the visit date or the day after (Zurich time).':''
   ].filter(Boolean).join(' ');
   showStatus(sendStatus,pending?(preview?reason:'Check the details before sending. Nothing has been sent yet.'):'');
   title.tabIndex = -1;
@@ -407,7 +407,7 @@ visit.addEventListener('submit', async event => {
   try {
     const data = new FormData(visit);
     const payload = {
-      campaign_id: profile.campaign, store_id: Number(data.get('store_id')), date: data.get('date'),
+      campaign_id: profile.campaign, scheduled_promoter_id: slot.promoter_id, store_id: Number(data.get('store_id')), date: data.get('date'),
       items: readItems(), feedback: data.get('feedback').trim(), competitor: data.get('competitor').trim(),
     };
     const selectedPhotos = [...photos];
@@ -468,8 +468,11 @@ send.onclick=async()=>{
 root.querySelector('#assignment').textContent='ZRH · Campaign '+profile.campaign+' · Bollinger & Delamain';
 visit.hidden=false;
 resetVisit();
+if(profile.admin && !slot.mine){
+ root.querySelector('#mode').textContent='Manager · Submitting for '+slot.name+' on the scheduled date '+slot.day+'.';
+}
 if(preview){
- root.querySelector('#mode').textContent='Preview only · No data will be saved. Only the assigned promoter can submit on or after the visit date.';
+ root.querySelector('#mode').textContent='Preview only · No data will be saved. Promoters can submit assigned visits from one day before to one day after (Zurich time).';
  visit.querySelector('button[type="submit"]').textContent='Preview recap';
 }
 const observer=new MutationObserver(()=>{if(!host.isConnected){clearPhotos();observer.disconnect();}});

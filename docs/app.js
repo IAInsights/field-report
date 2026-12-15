@@ -302,7 +302,7 @@ async function buildZurichCard(manager){
   let profile;
   try{profile=await zurichProfile();}catch(e){console.warn('Zurich schedule unavailable');return null;}
   if(!profile)return null;
-  const slot=profile.slots[0],live=slot?.mine&&slot.day<=profile.today;
+  const slot=profile.slots[0],live=profile.admin||(slot?.mine&&Math.abs(Date.parse(slot.day)-Date.parse(profile.today))<=86400000);
   const card=node('article',manager?'report-card':'admin-panel');
   card.dataset.search='Bollinger Zurich Store Check Delamain ZRH ZRHL1 ZRHL2 '+profile.campaign;
   const open=()=>go('bollinger');
@@ -343,7 +343,7 @@ async function buildZurichCard(manager){
   actions.append(primary,link);body.append(actions);card.append(art,body);return card;
 }
 async function showZurich(area,isCurrent){
-  const [profile,mod]=await Promise.all([zurichProfile(),import('./zurich.js?v=list9')]);
+  const [profile,mod]=await Promise.all([zurichProfile(),import('./zurich.js?v=window10')]);
   if(!isCurrent())return;
   if(!profile?.slots.length)throw Error('No Zurich visit assigned to this account.');
   document.documentElement.lang='en';document.title='Bollinger Zurich · Field Report';

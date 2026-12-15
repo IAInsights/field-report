@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../docs/zurich.js',import.meta.url),'utf8');
 const preview=new Function('slot','profile','return '+source.match(/const preview=([^;]+)/)[1]);
-for(const [mine,day,expected] of [[true,'2026-12-16',true],[false,'2026-12-15',true],[true,'2026-12-15',false]])test('Preview '+mine+' '+day,()=>assert.equal(preview({mine,day},{today:'2026-12-15'}),expected));
+for(const [mine,day,expected] of [[true,'2026-12-13',true],[true,'2026-12-14',false],[true,'2026-12-15',false],[true,'2026-12-16',false],[true,'2026-12-17',true],[false,'2026-12-15',true]])test('Preview '+mine+' '+day,()=>assert.equal(preview({mine,day},{today:'2026-12-15'}),expected));
+for(const day of ['2026-01-07','2026-12-16','2026-12-31'])test('Manager '+day,()=>assert.equal(preview({mine:false,day},{admin:true,today:'2026-12-15'}),false));
 const read=new Function('products',source.slice(source.indexOf('function readItems'),source.indexOf('function showReceipt'))+';return readItems()');
 function items(details,price){
  const fields={regular_price:'100',promo_price:price,promo_details:details,qty:'1'};
