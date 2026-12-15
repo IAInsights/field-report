@@ -8,15 +8,22 @@ test('CSS and control references',()=>{
  assert(html.includes('zurich.css'));
  for(const [,id] of src.matchAll(/root\.querySelector\('#([\w-]+)'\)/g))assert(html.includes('id="'+id+'"'),id);
 });
-test('Photo recap, pause and timed navigation',()=>{
- const el=()=>({append(n){this.link=n},prepend(n){this.image=n},replaceChildren(...c){this.children=c},focus(){}});
- const parts={},root={querySelector:k=>parts[k]??=el()};
- let now=0,back=0,tick;
- const code=src.slice(src.indexOf('let timer;'),src.indexOf("root.querySelector('#new-visit')"))+src.slice(src.indexOf('function showReceipt'),src.indexOf("visit.addEventListener('submit'"));
- const render=new Function('root','document','window','Date','setInterval','clearInterval','onHome',
- "const visit={},receipt={},photos=[{id:'xyz',preview:'blob:demo'}],host={isConnected:true},currency={format:String};"+code+";return showReceipt")(root,{createElement:el},{scrollTo(){}},class extends Date{static now(){return now}},fn=>{tick=fn},()=>{tick=null},()=>back++);
- const save=()=>render({pictures:[{label:'Shelf',url:'https://example.org/xyz.jpg'}]},{date:'2026-12-16',store_id:32465,items:[]});
- save();assert.equal(parts['#receipt-photo-list'].children[0].link.image.src,'blob:demo');
- parts['#pause'].onclick();assert.equal(tick,null);
- save();now=7999;tick();assert.equal(back,0);now=8000;tick();assert.equal(back,1);assert.equal(tick,null);
+test('Recap is local until explicit confirmation',()=>{
+ const review=src.slice(src.indexOf("visit.addEventListener('submit'"),src.indexOf('send.onclick='));
+ assert(!review.includes('await post('));
+ assert(review.includes('showReceipt('));
+ assert(!src.includes('setInterval('));
+ assert(html.includes('Validate &amp; send report'));
+ assert(src.includes('thumb.src=photo.preview'));
+});
+for(const preview of [true,false])for(const withPhoto of [false,true])test('Confirm once, preview='+preview+', photo='+withPhoto,async()=>{
+ const code=src.slice(src.indexOf('send.onclick='),src.indexOf("root.querySelector('#assignment').textContent"));
+ const send={},calls=[],saved=[];
+ const draft={payload:{date:'2026-12-16'},manifest:withPhoto?[{id:'1'}]:[],selectedPhotos:withPhoto?[{id:'1',file:new Blob(['demo'])}]:[]};
+ new Function('preview','pending','send','post','showReceipt','let busy=false,retry;const edit={},sendStatus={},showStatus=()=>{};'+code)(preview,draft,send,async path=>{calls.push(path);return {report_id:1}},s=>saved.push(s));
+ await Promise.all([send.onclick(),send.onclick()]);
+ await send.onclick();
+ assert.equal(calls.length,preview?0:1);
+ assert.equal(saved.length,preview?0:1);
+ if(!preview)assert.equal(calls[0],withPhoto?'/functions/v1/zurich-visit-photos':'/rest/v1/rpc/submit_zurich_store_visit');
 });

@@ -3,7 +3,7 @@ export let busy=false;
 export function renderZurich(host,profile,slot,onHome) {
  const preview=!slot.mine || slot.day>profile.today;
  const root=host.attachShadow({mode:'open'});
- root.innerHTML="<link rel=\"stylesheet\" href=\"./zurich.css?v=prices4\">\n  \n  <main class=\"shell\">\n    <div class=\"intro\">\n      <p class=\"eyebrow\">AVOLTA · ZURICH AIRPORT</p>\n      <h1>Bollinger Zurich Store Check</h1><p id=\"assignment\"></p><p id=\"mode\" role=\"status\"></p>\n      \n    </div>\n    \n    <form id=\"visit\" hidden>\n      <section class=\"panel\" aria-labelledby=\"visit-title\">\n        <div class=\"section-heading\"><span class=\"step\">01</span><h2 id=\"visit-title\">Choose your shop</h2></div>\n        <div class=\"fields\">\n          <fieldset class=\"choice-list\">\n            <legend hidden>Shop</legend>\n            <label><input type=\"radio\" name=\"store_id\" value=\"32465\" required> ZRHL1 · Departures Level 1</label>\n            <label><input type=\"radio\" name=\"store_id\" value=\"32466\"> ZRHL2 · Departures Level 2</label>\n          </fieldset>\n          <input type=\"hidden\" name=\"date\">\n        </div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"products-title\">\n        <div class=\"section-heading\"><span class=\"step\">02</span><h2 id=\"products-title\">Sales, stock &amp; prices</h2></div>\n        <p class=\"hint\">Stock defaults to Good stock. Change it where needed.</p>\n        <p class=\"message\" id=\"price-status\" role=\"status\"></p>\n        <div id=\"products\"></div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"notes-title\">\n        <div class=\"section-heading\"><span class=\"step\">03</span><h2 id=\"notes-title\">Visit notes</h2></div>\n        <div class=\"fields\">\n          <label>Feedback and recommendations <textarea name=\"feedback\" rows=\"4\" maxlength=\"4000\"></textarea></label>\n          <label>Competitor pricing <textarea name=\"competitor\" rows=\"4\" maxlength=\"4000\"></textarea></label>\n        </div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"photos-title\">\n        <div class=\"section-heading\"><span class=\"step\">04</span><h2 id=\"photos-title\">Visit photos</h2></div>\n        <p class=\"hint\">Add up to five JPEG, PNG or WebP photos, up to 5 MB each.</p>\n        <label>Add photos <input id=\"photo-files\" type=\"file\" accept=\"image/jpeg,image/png,image/webp\" multiple></label>\n        <p id=\"photo-status\" class=\"message\" role=\"status\"></p>\n        <ul id=\"photo-list\" class=\"photo-list\"></ul>\n      </section>\n      <div class=\"submit-panel\">\n        <p id=\"save-status\" class=\"message\" role=\"status\"></p>\n        <button type=\"submit\">Submit visit</button>\n      </div>\n    </form>\n    <section id=\"receipt\" class=\"panel\" aria-labelledby=\"receipt-title\" hidden>\n      <h2 id=\"receipt-title\">✓ Visit saved</h2>\n      <p id=\"receipt-text\" role=\"status\"></p>\n      <div class=\"metrics\"><div>Units sold<strong id=\"pieces\"></strong></div><div>Turnover<strong id=\"turnover\"></strong></div></div>\n<div class=\"return\"><span id=\"countdown\"></span><button type=\"button\" id=\"pause\">Stay on recap</button><button type=\"button\" id=\"home\">My reports</button></div>\n<div id=\"receipt-photos\" class=\"receipt-photos\" hidden>\n        <h3>Photos saved</h3>\n        <ul id=\"receipt-photo-list\"></ul>\n      </div>\n      \n      <div class=\"receipt-table\">\n        <table>\n          <caption>Product checks sent</caption>\n          <thead><tr><th scope=\"col\">Product</th><th scope=\"col\">Stock</th><th scope=\"col\">Units sold</th><th scope=\"col\">Shelf price</th><th scope=\"col\">Promotion</th></tr></thead>\n          <tbody id=\"receipt-items\"></tbody>\n        </table>\n      </div>\n      <dl class=\"receipt-notes\">\n        <dt>Feedback and recommendations</dt><dd id=\"receipt-feedback\"></dd>\n        <dt>Competitor pricing</dt><dd id=\"receipt-competitor\"></dd>\n      </dl>\n      <button id=\"new-visit\" type=\"button\">Check the other shop</button>\n    </section>\n  </main>\n  <datalist id=\"promotion-types\">\n    <option value=\"Percentage discount\"></option>\n    <option value=\"Price reduction\"></option>\n    <option value=\"Multi-buy\"></option>\n    <option value=\"Buy 2, get 1 free\"></option>\n    <option value=\"Member price\"></option>\n  </datalist>\n";
+ root.innerHTML="<link rel=\"stylesheet\" href=\"./zurich.css?v=review5\">\n  \n  <main class=\"shell\">\n    <div class=\"intro\">\n      <p class=\"eyebrow\">AVOLTA · ZURICH AIRPORT</p>\n      <h1>Bollinger Zurich Store Check</h1><p id=\"assignment\"></p><p id=\"mode\" role=\"status\"></p>\n      \n    </div>\n    \n    <form id=\"visit\" hidden>\n      <section class=\"panel\" aria-labelledby=\"visit-title\">\n        <div class=\"section-heading\"><span class=\"step\">01</span><h2 id=\"visit-title\">Choose your shop</h2></div>\n        <div class=\"fields\">\n          <fieldset class=\"choice-list\">\n            <legend hidden>Shop</legend>\n            <label><input type=\"radio\" name=\"store_id\" value=\"32465\" required> ZRHL1 · Departures Level 1</label>\n            <label><input type=\"radio\" name=\"store_id\" value=\"32466\"> ZRHL2 · Departures Level 2</label>\n          </fieldset>\n          <input type=\"hidden\" name=\"date\">\n        </div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"products-title\">\n        <div class=\"section-heading\"><span class=\"step\">02</span><h2 id=\"products-title\">Sales, stock &amp; prices</h2></div>\n        <p class=\"hint\">Stock defaults to Good stock. Change it where needed.</p>\n        <p class=\"message\" id=\"price-status\" role=\"status\"></p>\n        <div id=\"products\"></div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"notes-title\">\n        <div class=\"section-heading\"><span class=\"step\">03</span><h2 id=\"notes-title\">Visit notes</h2></div>\n        <div class=\"fields\">\n          <label>Feedback and recommendations <textarea name=\"feedback\" rows=\"4\" maxlength=\"4000\"></textarea></label>\n          <label>Competitor pricing <textarea name=\"competitor\" rows=\"4\" maxlength=\"4000\"></textarea></label>\n        </div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"photos-title\">\n        <div class=\"section-heading\"><span class=\"step\">04</span><h2 id=\"photos-title\">Visit photos</h2></div>\n        <p class=\"hint\">Add up to five JPEG, PNG or WebP photos, up to 5 MB each.</p>\n        <label>Add photos <input id=\"photo-files\" type=\"file\" accept=\"image/jpeg,image/png,image/webp\" multiple></label>\n        <p id=\"photo-status\" class=\"message\" role=\"status\"></p>\n        <ul id=\"photo-list\" class=\"photo-list\"></ul>\n      </section>\n      <div class=\"submit-panel\">\n        <p id=\"save-status\" class=\"message\" role=\"status\"></p>\n        <button type=\"submit\">Review report</button>\n      </div>\n    </form>\n    <section id=\"receipt\" class=\"panel\" aria-labelledby=\"receipt-title\" hidden>\n      <h2 id=\"receipt-title\">✓ Visit saved</h2>\n      <p id=\"receipt-text\" role=\"status\"></p>\n      <div class=\"metrics\"><div>Units sold<strong id=\"pieces\"></strong></div><div><span id=\"turnover-label\">Turnover</span><strong id=\"turnover\"></strong></div></div>\n\n<div id=\"receipt-photos\" class=\"receipt-photos\" hidden>\n        <h3>Photos saved</h3>\n        <ul id=\"receipt-photo-list\"></ul>\n      </div>\n      \n      <div class=\"receipt-table\">\n        <table>\n          <caption>Product checks sent</caption>\n          <thead><tr><th scope=\"col\">Product</th><th scope=\"col\">Stock</th><th scope=\"col\">Units sold</th><th scope=\"col\">Shelf price</th><th scope=\"col\">Promotion</th></tr></thead>\n          <tbody id=\"receipt-items\"></tbody>\n        </table>\n      </div>\n      <dl class=\"receipt-notes\">\n        <dt>Feedback and recommendations</dt><dd id=\"receipt-feedback\"></dd>\n        <dt>Competitor pricing</dt><dd id=\"receipt-competitor\"></dd>\n      </dl>\n      <p id=\"send-status\" role=\"status\" class=\"message\"></p>\n      <div class=\"return\">\n        <button type=\"button\" id=\"edit\">Edit report</button>\n        <button type=\"button\" id=\"send\">Validate &amp; send report</button>\n        <button type=\"button\" id=\"home\">My reports</button>\n        <button id=\"new-visit\" type=\"button\">Check the other shop</button></div>\n    </section>\n  </main>\n  <datalist id=\"promotion-types\">\n    <option value=\"Percentage discount\"></option>\n    <option value=\"Price reduction\"></option>\n    <option value=\"Multi-buy\"></option>\n    <option value=\"Buy 2, get 1 free\"></option>\n    <option value=\"Member price\"></option>\n  </datalist>\n";
 const catalogue = [
   [254, 'Bollinger', 'Special Cuvée 75 cl'],
   [257, 'Bollinger', 'Rosé 75 cl'],
@@ -231,29 +231,21 @@ function resetVisit() {
   loadLastPrices();
 }
 
-let timer;
-function stopCountdown(){
- clearInterval(timer);
- root.querySelector('#countdown').textContent='Automatic return paused';
- root.querySelector('#pause').hidden=true;
-}
-function startCountdown(){
- clearInterval(timer);
- const end=Date.now()+8000;
- const message=root.querySelector('#countdown');
- root.querySelector('#pause').hidden=false;
- message.textContent='Back to My reports in 8 s';
- timer=setInterval(()=>{
-   if(!host.isConnected){clearInterval(timer);return;}
-   const seconds=Math.ceil((end-Date.now())/1000);
-   if(seconds<=0){clearInterval(timer);onHome();return;}
-   message.textContent='Back to My reports in '+seconds+' s';
- },200);
-}
-root.querySelector('#home').onclick=()=>{stopCountdown();onHome();};
-root.querySelector('#pause').onclick=stopCountdown;
+let pending=null;
+const send=root.querySelector('#send'),edit=root.querySelector('#edit'),home=root.querySelector('#home');
+const sendStatus=root.querySelector('#send-status');
+home.onclick=()=>{if(!busy)onHome();};
+edit.onclick=()=>{
+  if(busy||!pending)return;
+  pending=null;
+  receipt.hidden=true;
+  root.querySelector('.intro').hidden=false;
+  visit.hidden=false;
+  showStatus(saveStatus,'');
+  firstShop.focus();
+};
 root.querySelector('#new-visit').addEventListener('click', () => {
-  stopCountdown();
+  if(busy||pending)return;
   root.querySelector('.intro').hidden=false;
   resetVisit();
   receipt.hidden = true;
@@ -292,7 +284,7 @@ function showReceipt(saved, visitData) {
     .format(new Date(visitData.date + 'T00:00:00Z'));
   const shop = visitData.store_id === 32465 ? 'ZRHL1' : 'ZRHL2';
   root.querySelector('#receipt-text').textContent =
-    `${shop} · ${date} · Report ${saved.report_id}`;
+    `${shop} · ${date} · ${slot.name}` + (pending ? "" : " · Report "+saved.report_id);
   const pieces = saved.pieces_sold ?? '—';
   const turnover = saved.turnover_chf == null ? '—' : currency.format(saved.turnover_chf);
   root.querySelector('#pieces').textContent=pieces;
@@ -327,7 +319,7 @@ function showReceipt(saved, visitData) {
       thumb.alt=picture.label || 'Visit photo';
       link.prepend(thumb);
     }
-    link.onclick=stopCountdown;
+
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     item.append(link);
@@ -339,16 +331,20 @@ function showReceipt(saved, visitData) {
   visit.hidden = true;
   receipt.hidden = false;
   const title = root.querySelector('#receipt-title');
-  if(saved.report_id==='Preview'){
-    title.textContent='Preview · Nothing saved';
-    root.querySelector('#receipt-photos h3').textContent='Selected photos';
-    root.querySelector('caption').textContent='Product checks';
-  }
+  title.textContent=pending?(preview?'Preview · Nothing saved':'Review your report'):'✓ Report sent';
+  root.querySelector('#turnover-label').textContent=pending?'Estimated turnover':'Turnover';
+  root.querySelector('#receipt-photos h3').textContent=pending?'Selected photos':'Photos saved';
+  root.querySelector('caption').textContent=pending?'Product checks':'Product checks sent';
+  edit.hidden=!pending;
+  send.hidden=!pending||preview;
+  home.hidden=!!pending&&!preview;
+  root.querySelector('#new-visit').hidden=!!pending;
+  showStatus(sendStatus,pending?(preview?'Preview only. No data will be sent.':'Check the details before sending. Nothing has been sent yet.'):'');
   title.tabIndex = -1;
   root.querySelector('.intro').hidden=true;
   title.focus({preventScroll:true});
   window.scrollTo(0,0);
-  startCountdown();
+
 }
 
 visit.addEventListener('submit', async event => {
@@ -367,30 +363,15 @@ visit.addEventListener('submit', async event => {
     const selectedPhotos = [...photos];
     controls.forEach(({ element }) => { element.disabled = true; });
 
-    showStatus(saveStatus, preview?'Preparing preview…':selectedPhotos.length ? 'Preparing photos…' : 'Saving visit…');
-    const manifest = await photoManifest(selectedPhotos);
-    if(preview){
-      const saved={report_id:'Preview',pieces_sold:payload.items.reduce((n,i)=>n+(i.qty||0),0),
-        pictures:manifest.map(p=>({...p,url:selectedPhotos.find(f=>f.id===p.id).preview}))};
-      showReceipt(saved,payload);
-      return;
-    }
-    const fingerprint = JSON.stringify({ visit: payload, photos: manifest });
-    if (retry?.fingerprint !== fingerprint) retry = { fingerprint, id: crypto.randomUUID() };
-    button.disabled = true;
-    let saved;
-    if (manifest.length) {
-      const upload = new FormData();
-      upload.append('submission', JSON.stringify({ request_id: retry.id, visit: payload, photos: manifest }));
-      selectedPhotos.forEach(photo => upload.append(photo.id, photo.file));
-      showStatus(saveStatus, 'Uploading photos and saving visit…');
-      saved = await post('/functions/v1/zurich-visit-photos', upload);
-    } else {
-      saved = await post('/rest/v1/rpc/submit_zurich_store_visit', {
-        p_request_id: retry.id, p_visit: payload,
-      });
-    }
-    showReceipt(saved, payload);
+    showStatus(saveStatus,'Preparing recap…');
+    const manifest=await photoManifest(selectedPhotos);
+    const pieces=payload.items.reduce((n,i)=>n+(i.qty||0),0);
+    const prices=payload.items.map(i=>i.promotion_status==='active'?i.promo_price:i.regular_price);
+    const estimate=payload.items.some((i,k)=>i.qty && prices[k]==null)?null:
+      payload.items.reduce((n,i,k)=>n+(i.qty||0)*Math.round(100*prices[k]),0)/100;
+    pending={payload,manifest,selectedPhotos};
+    showReceipt({pieces_sold:pieces,turnover_chf:estimate,
+      pictures:manifest.map((p,i)=>({...p,url:selectedPhotos[i].preview}))},payload);
   } catch (error) {
     showStatus(saveStatus, error.message, true);
   } finally {
@@ -401,6 +382,39 @@ visit.addEventListener('submit', async event => {
 
 
 
+send.onclick=async()=>{
+  if(!pending||preview||busy)return;
+  busy=true;
+  send.disabled=edit.disabled=true;
+  showStatus(sendStatus,'Sending report…');
+  const {payload,manifest,selectedPhotos}=pending;
+  try{
+    const fingerprint = JSON.stringify({ visit: payload, photos: manifest });
+    if (retry?.fingerprint !== fingerprint) retry = { fingerprint, id: crypto.randomUUID() };
+
+    let saved;
+    if (manifest.length) {
+      const upload = new FormData();
+      upload.append('submission', JSON.stringify({ request_id: retry.id, visit: payload, photos: manifest }));
+      selectedPhotos.forEach(photo => upload.append(photo.id, photo.file));
+      showStatus(sendStatus, 'Uploading photos and saving visit…');
+      saved = await post('/functions/v1/zurich-visit-photos', upload);
+    } else {
+      saved = await post('/rest/v1/rpc/submit_zurich_store_visit', {
+        p_request_id: retry.id, p_visit: payload,
+      });
+    }
+
+    pending=null;
+    showReceipt(saved,payload);
+  }catch(error){
+    showStatus(sendStatus,error.message,true);
+  }finally{
+    busy=false;
+    send.disabled=edit.disabled=false;
+  }
+};
+
 root.querySelector('#assignment').textContent='ZRH · Campaign '+profile.campaign+' · Bollinger & Delamain';
 visit.hidden=false;
 resetVisit();
@@ -408,6 +422,6 @@ if(preview){
  root.querySelector('#mode').textContent='Preview only · No data will be saved. Only the assigned promoter can submit on or after the visit date.';
  visit.querySelector('button[type="submit"]').textContent='Preview recap';
 }
-const observer=new MutationObserver(()=>{if(!host.isConnected){clearInterval(timer);clearPhotos();observer.disconnect();}});
+const observer=new MutationObserver(()=>{if(!host.isConnected){clearPhotos();observer.disconnect();}});
 observer.observe(document.querySelector('#main'),{childList:true,subtree:true});
 }
