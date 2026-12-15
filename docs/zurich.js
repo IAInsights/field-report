@@ -143,12 +143,37 @@ for (const [id, brand, name] of catalogue) {
       <label hidden>Promotion type &amp; offer
         <input data-field="promo_details" list="promotion-types" maxlength="160" pattern=".*\\S.*" placeholder="e.g. 20% off" disabled>
       </label>
+      <label hidden>Discount (%)<input data-field="discount" type="text" inputmode="decimal" placeholder="-20" maxlength="10" disabled></label>
       <label hidden>Promo unit price (CHF) <input data-field="promo_price" type="number" min="0" max="999999.99" step=".01" inputmode="decimal" disabled></label>
     </div>
     <p class="price-change" data-price-change role="status" hidden></p>`;
   productList.append(card);
   const promoPrice = card.querySelector('[data-field="promo_price"]');
-  card.querySelector('[data-field="regular_price"]').addEventListener('input', () => showPriceChange(card));
+  const offer=card.querySelector('[data-field="promo_details"]');
+  const discount=card.querySelector('[data-field="discount"]');
+  const shelf=card.querySelector('[data-field="regular_price"]');
+  function updateDiscount(){
+    const percent=!offer.disabled && offer.value.trim().toLowerCase()==='percentage discount';
+    discount.closest('label').hidden=!percent;
+    discount.required=percent;
+    discount.disabled=!percent;
+    if(!percent){
+      if(promoPrice.readOnly)promoPrice.value='';
+      promoPrice.readOnly=false;
+      discount.value='';
+      discount.setCustomValidity('');
+      return;
+    }
+    promoPrice.readOnly=true;
+    const result=percentagePrice(discount.value,shelf.value);
+    promoPrice.value=result?.price??'';
+    discount.setCustomValidity(result?'':'Enter a discount up to 100%, e.g. -20, and a positive shelf price.');
+  }
+  offer.addEventListener('input',updateDiscount);
+  offer.addEventListener('change',updateDiscount);
+  discount.addEventListener('input',updateDiscount);
+  shelf.addEventListener('input', () => showPriceChange(card));
+  shelf.addEventListener('reprice',updateDiscount);
   card.querySelectorAll('[name="promotion-' + id + '"]').forEach(option => {
     option.addEventListener('change', () => {
       const active = option.value === 'active';
@@ -158,12 +183,24 @@ for (const [id, brand, name] of catalogue) {
         field.required = active;
         if (!active) field.value = '';
       }
+      updateDiscount();
     });
   });
 }
 
+function percentagePrice(raw,shelf){
+  const match=raw.trim().match(/^[-−]?\s*(\d{1,3}(?:[.,]\d{1,2})?)\s*%?$/);
+  if(!match)return null;
+  const rate=Number(match[1].replace(',','.'));
+  const cents=Math.round(Number(shelf)*100);
+  if(rate<=0||rate>100||!(cents>0))return null;
+  const net=Math.round(cents*(10000-Math.round(rate*100))/10000);
+  return net<cents?{price:(net/100).toFixed(2),rate}:null;
+}
+
 function showPriceChange(card) {
   const input = card.querySelector('[data-field="regular_price"]');
+  input.dispatchEvent(new Event("reprice"));
   const previous = lastPrices[card.dataset.item];
   const message = card.querySelector('[data-price-change]');
   const cents = Math.round(input.valueAsNumber * 100);
@@ -272,7 +309,12 @@ function readItems() {
       card.querySelector('[data-field="promo_price"]').focus();
       throw new Error('The promo price must be below the shelf price for ' + card.querySelector('[data-product-name]').textContent + '.');
     }
-    const promo_details = card.querySelector('[data-field="promo_details"]').value.trim() || null;
+    let promo_details = card.querySelector('[data-field="promo_details"]').value.trim() || null;
+    if(promo_details?.toLowerCase()==='percentage discount'){
+      const discount=percentagePrice(value('discount'),regular_price);
+      if(!discount||Number(discount.price)!==promo_price)throw new Error('Check the percentage discount.');
+      promo_details+=' -'+discount.rate+'%';
+    }
     if (promotion_status === 'active' && !promo_details) throw new Error('Enter the promotion type and offer.');
     items.push({ item_id: Number(card.dataset.item), stock, qty, regular_price, promotion_status, promo_price, promo_details });
   }

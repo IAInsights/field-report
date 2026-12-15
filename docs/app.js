@@ -340,7 +340,7 @@ async function buildZurichCard(manager){
   actions.append(primary,link);body.append(actions);card.append(art,body);return card;
 }
 async function showZurich(area,isCurrent){
-  const [profile,mod]=await Promise.all([zurichProfile(),import('./zurich.js?v=review5')]);
+  const [profile,mod]=await Promise.all([zurichProfile(),import('./zurich.js?v=discount7')]);
   if(!isCurrent())return;
   if(!profile?.slots.length)throw Error('No Zurich visit assigned to this account.');
   document.documentElement.lang='en';document.title='Bollinger Zurich · Field Report';
