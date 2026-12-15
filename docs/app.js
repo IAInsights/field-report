@@ -317,7 +317,7 @@ async function buildZurichCard(manager){
   actions.append(primary,link);body.append(actions);card.append(art,body);return card;
 }
 async function showZurich(area,isCurrent){
-  const [profile,mod]=await Promise.all([zurichProfile(),import('./zurich.js?v=zurich1')]);
+  const [profile,mod]=await Promise.all([zurichProfile(),import('./zurich.js?v=mobile3')]);
   if(!isCurrent())return;
   if(!profile?.slots.length)throw Error('No Zurich visit assigned to this account.');
   document.documentElement.lang='en';document.title='Bollinger Zurich · Field Report';
@@ -325,9 +325,10 @@ async function showZurich(area,isCurrent){
   const pick=node('select'),label=node('label','field','Scheduled visit');
   profile.slots.forEach(s=>pick.append(node('option','',s.day+' · '+s.name)));
   label.append(pick);
-  const body=node('div');area.replaceChildren(btn('My reports',()=>go()),label,body);
+  const body=node('div'),bar=node('div','zrh-toolbar');
+  bar.append(btn('‹ My reports',()=>go()),label);area.replaceChildren(bar,body);
   let current=0;
-  function draw(){const host=node('div');body.replaceChildren(host);mod.renderZurich(host,profile,profile.slots[current]);}
+  function draw(){const host=node('div');body.replaceChildren(host);mod.renderZurich(host,profile,profile.slots[current],()=>{if(isCurrent())go();});}
   pick.onchange=()=>{if(mod.busy||!confirm('Switch visit and clear the current form?')){pick.selectedIndex=current;return;}current=pick.selectedIndex;draw();};
   draw();
 }

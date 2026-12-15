@@ -1,9 +1,9 @@
 import {zurichRequest as post} from './auth.js?v=zurich1';
 export let busy=false;
-export function renderZurich(host,profile,slot) {
+export function renderZurich(host,profile,slot,onHome) {
  const preview=!slot.mine || slot.day>profile.today;
  const root=host.attachShadow({mode:'open'});
- root.innerHTML="<style>* { box-sizing: border-box; }\n:host { color-scheme: light; font: 16px/1.5 system-ui, sans-serif; background: #f3f5f8; color: #182441; }\n:host { display:block; margin: 0; }\n[hidden] { display: none !important; }\n.shell { max-width: 56rem; margin: auto; padding: 0 clamp(1rem, 4vw, 2rem); }\n.topbar { background: #172542; color: white; }\n.top-inner, .identity, .section-heading, .submit-panel { display: flex; align-items: center; gap: .75rem; }\n.top-inner { min-height: 4rem; justify-content: space-between; }\n.identity { font-weight: 650; }\n.airport { border: 1px solid #8799b9; border-radius: .4rem; padding: .2rem .5rem; letter-spacing: .12em; }\nmain { padding-bottom: 3rem !important; }\n.intro { margin: 2.4rem 0 1.6rem; }\n.eyebrow, .step { font-size: .78rem; font-weight: 750; letter-spacing: .12em; color: #405d9b; }\nh1 { font-size: clamp(2rem, 6vw, 3.5rem); margin: 0; line-height: 1.08; }\nh2 { margin: 0; font-size: 1.23rem; }\np { margin: .55rem 0; }\n.intro > p:last-child, .hint { color: #4b5870; }\n.panel { background: white; border: 1px solid #dce3ee; border-radius: .85rem; padding: clamp(1rem, 3vw, 1.5rem); margin-bottom: 1rem; }\n.login { max-width: 28rem; display: grid; gap: .9rem; }\n.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .9rem; margin-top: .9rem; }\nlabel { display: grid; gap: .35rem; align-content: start; font-size: .91rem; font-weight: 650; }\ninput, textarea, button { font: inherit; }\ninput:not([type=\"radio\"]), textarea { width: 100%; min-height: 2.75rem; border: 1px solid #a9b5c9; border-radius: .45rem; padding: .52rem .65rem; background: white; color: inherit; }\ntextarea { resize: vertical; }\nbutton { min-height: 2.75rem; padding: .5rem 1rem; border: 1px solid transparent; border-radius: .5rem; background: #244d9b; color: white; font-weight: 700; cursor: pointer; }\nbutton:disabled { opacity: .65; cursor: progress; }\nbutton.ghost { background: transparent; border-color: #8799b9; }\n:focus-visible { outline: 3px solid #5685dd; outline-offset: 3px; }\n.brand { margin: 1.15rem 0 .35rem; font-size: .86rem; font-weight: 750; }\n.product-list { list-style: none; padding: 0; margin: 0; }\n.product-card { border: 1px solid #dce3ee; border-radius: .5rem; padding: .55rem .65rem; margin-top: .45rem; }\n.product-card h4 { margin: 0; }\n.product-card .fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: .45rem .7rem; margin-top: .45rem; }\n.product-card input:not([type=\"radio\"]) { min-height: 2.25rem; padding: .25rem .45rem; }\n.product-card .choice-list label { min-height: 1.55rem; font-size: .85rem; }\n.last-price { font-size: .85rem; font-weight: 600; color: #4b5870; }\n.price-change { margin: .8rem 0 0; color: #775114; font-size: .9rem; font-weight: 650; }\n.choice-list { min-width: 0; margin: 0; padding: 0; border: 0; }\n.choice-list legend { padding: 0; margin-bottom: .35rem; font-size: .91rem; font-weight: 650; }\n.choice-list label { display: flex; align-items: center; gap: .5rem; min-height: 2rem; font-weight: 500; cursor: pointer; }\n.choice-list input { accent-color: #244d9b; margin: 0; }\n.submit-panel { justify-content: space-between; flex-wrap: wrap; }\n.message { overflow-wrap: anywhere; }\n.message.error { color: #9a2739; }\n.receipt-totals { font-weight: 750; }\n.receipt-table { overflow-x: auto; }\n.receipt-table table { border-collapse: collapse; width: 100%; font-size: .88rem; }\n.receipt-table caption { text-align: left; font-weight: 750; padding: .6rem 0; }\n.receipt-table th, .receipt-table td { text-align: left; padding: .4rem; border-bottom: 1px solid #dce3ee; }\n.receipt-table th:not(:first-child), .receipt-table td:not(:first-child) { white-space: nowrap; }\n.receipt-notes dt { font-weight: 700; margin-top: .5rem; }\n.receipt-notes dd { margin: .15rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }\n.photo-list { list-style: none; padding: 0; }\n.photo-card { display: grid; grid-template-columns: 5rem 1fr; gap: .65rem; border-top: 1px solid #dce3ee; padding: .75rem 0; }\n.photo-card img { width: 5rem; height: 5rem; object-fit: cover; border-radius: .4rem; }\n.photo-card .fields { margin-top: .5rem; }\n.photo-card button { justify-self: start; min-height: 2rem; padding: .25rem .6rem; background: #52617c; }\n.receipt-photos ul { padding-left: 1.25rem; }\n\n\n#mode {font-weight:700;color:#8c4900} h1{overflow-wrap:anywhere} </style>\n  \n  <main class=\"shell\">\n    <div class=\"intro\">\n      <p class=\"eyebrow\">AVOLTA · ZURICH AIRPORT</p>\n      <h1>Bollinger Zurich Store Check</h1><p id=\"assignment\"></p><p id=\"mode\" role=\"status\"></p>\n      <p>Sales, stock, shelf prices and visit notes in one report.</p>\n    </div>\n    \n    <form id=\"visit\" hidden>\n      <section class=\"panel\" aria-labelledby=\"visit-title\">\n        <div class=\"section-heading\"><span class=\"step\">01</span><h2 id=\"visit-title\">Visit details</h2></div>\n        <div class=\"fields\">\n          <fieldset class=\"choice-list\">\n            <legend>Shop</legend>\n            <label><input type=\"radio\" name=\"store_id\" value=\"32465\" required> ZRHL1 · Departures Level 1</label>\n            <label><input type=\"radio\" name=\"store_id\" value=\"32466\"> ZRHL2 · Departures Level 2</label>\n          </fieldset>\n          <label>Visit date <input name=\"date\" type=\"date\" readonly required></label>\n        </div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"products-title\">\n        <div class=\"section-heading\"><span class=\"step\">02</span><h2 id=\"products-title\">Sales, stock &amp; prices</h2></div>\n        <p class=\"hint\">Stock defaults to Good stock. Change it where needed.</p>\n        <p class=\"message\" id=\"price-status\" role=\"status\"></p>\n        <div id=\"products\"></div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"notes-title\">\n        <div class=\"section-heading\"><span class=\"step\">03</span><h2 id=\"notes-title\">Visit notes</h2></div>\n        <div class=\"fields\">\n          <label>Feedback and recommendations <textarea name=\"feedback\" rows=\"4\" maxlength=\"4000\"></textarea></label>\n          <label>Competitor pricing <textarea name=\"competitor\" rows=\"4\" maxlength=\"4000\"></textarea></label>\n        </div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"photos-title\">\n        <div class=\"section-heading\"><span class=\"step\">04</span><h2 id=\"photos-title\">Visit photos</h2></div>\n        <p class=\"hint\">Add up to five JPEG, PNG or WebP photos, up to 5 MB each.</p>\n        <label>Add photos <input id=\"photo-files\" type=\"file\" accept=\"image/jpeg,image/png,image/webp\" multiple></label>\n        <p id=\"photo-status\" class=\"message\" role=\"status\"></p>\n        <ul id=\"photo-list\" class=\"photo-list\"></ul>\n      </section>\n      <div class=\"submit-panel\">\n        <p id=\"save-status\" class=\"message\" role=\"status\"></p>\n        <button type=\"submit\">Submit visit</button>\n      </div>\n    </form>\n    <section id=\"receipt\" class=\"panel\" aria-labelledby=\"receipt-title\" hidden>\n      <h2 id=\"receipt-title\">Visit saved</h2>\n      <p id=\"receipt-text\" role=\"status\"></p>\n      <p id=\"receipt-totals\" class=\"receipt-totals\"></p>\n      <div class=\"receipt-table\">\n        <table>\n          <caption>Product checks sent</caption>\n          <thead><tr><th scope=\"col\">Product</th><th scope=\"col\">Stock</th><th scope=\"col\">Units sold</th><th scope=\"col\">Shelf price</th><th scope=\"col\">Promotion</th></tr></thead>\n          <tbody id=\"receipt-items\"></tbody>\n        </table>\n      </div>\n      <dl class=\"receipt-notes\">\n        <dt>Feedback and recommendations</dt><dd id=\"receipt-feedback\"></dd>\n        <dt>Competitor pricing</dt><dd id=\"receipt-competitor\"></dd>\n      </dl>\n      <div id=\"receipt-photos\" class=\"receipt-photos\" hidden>\n        <h3>Photos saved</h3>\n        <ul id=\"receipt-photo-list\"></ul>\n      </div>\n      <button id=\"new-visit\" type=\"button\">Start another visit</button>\n    </section>\n  </main>\n  <datalist id=\"promotion-types\">\n    <option value=\"Percentage discount\"></option>\n    <option value=\"Price reduction\"></option>\n    <option value=\"Multi-buy\"></option>\n    <option value=\"Buy 2, get 1 free\"></option>\n    <option value=\"Member price\"></option>\n  </datalist>\n";
+ root.innerHTML="<link rel=\"stylesheet\" href=\"./zurich.css?v=mobile3\">\n  \n  <main class=\"shell\">\n    <div class=\"intro\">\n      <p class=\"eyebrow\">AVOLTA · ZURICH AIRPORT</p>\n      <h1>Bollinger Zurich Store Check</h1><p id=\"assignment\"></p><p id=\"mode\" role=\"status\"></p>\n      \n    </div>\n    \n    <form id=\"visit\" hidden>\n      <section class=\"panel\" aria-labelledby=\"visit-title\">\n        <div class=\"section-heading\"><span class=\"step\">01</span><h2 id=\"visit-title\">Choose your shop</h2></div>\n        <div class=\"fields\">\n          <fieldset class=\"choice-list\">\n            <legend hidden>Shop</legend>\n            <label><input type=\"radio\" name=\"store_id\" value=\"32465\" required> ZRHL1 · Departures Level 1</label>\n            <label><input type=\"radio\" name=\"store_id\" value=\"32466\"> ZRHL2 · Departures Level 2</label>\n          </fieldset>\n          <input type=\"hidden\" name=\"date\">\n        </div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"products-title\">\n        <div class=\"section-heading\"><span class=\"step\">02</span><h2 id=\"products-title\">Sales, stock &amp; prices</h2></div>\n        <p class=\"hint\">Stock defaults to Good stock. Change it where needed.</p>\n        <p class=\"message\" id=\"price-status\" role=\"status\"></p>\n        <div id=\"products\"></div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"notes-title\">\n        <div class=\"section-heading\"><span class=\"step\">03</span><h2 id=\"notes-title\">Visit notes</h2></div>\n        <div class=\"fields\">\n          <label>Feedback and recommendations <textarea name=\"feedback\" rows=\"4\" maxlength=\"4000\"></textarea></label>\n          <label>Competitor pricing <textarea name=\"competitor\" rows=\"4\" maxlength=\"4000\"></textarea></label>\n        </div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"photos-title\">\n        <div class=\"section-heading\"><span class=\"step\">04</span><h2 id=\"photos-title\">Visit photos</h2></div>\n        <p class=\"hint\">Add up to five JPEG, PNG or WebP photos, up to 5 MB each.</p>\n        <label>Add photos <input id=\"photo-files\" type=\"file\" accept=\"image/jpeg,image/png,image/webp\" multiple></label>\n        <p id=\"photo-status\" class=\"message\" role=\"status\"></p>\n        <ul id=\"photo-list\" class=\"photo-list\"></ul>\n      </section>\n      <div class=\"submit-panel\">\n        <p id=\"save-status\" class=\"message\" role=\"status\"></p>\n        <button type=\"submit\">Submit visit</button>\n      </div>\n    </form>\n    <section id=\"receipt\" class=\"panel\" aria-labelledby=\"receipt-title\" hidden>\n      <h2 id=\"receipt-title\">✓ Visit saved</h2>\n      <p id=\"receipt-text\" role=\"status\"></p>\n      <div class=\"metrics\"><div>Units sold<strong id=\"pieces\"></strong></div><div>Turnover<strong id=\"turnover\"></strong></div></div>\n<div class=\"return\"><span id=\"countdown\"></span><button type=\"button\" id=\"pause\">Stay on recap</button><button type=\"button\" id=\"home\">My reports</button></div>\n<div id=\"receipt-photos\" class=\"receipt-photos\" hidden>\n        <h3>Photos saved</h3>\n        <ul id=\"receipt-photo-list\"></ul>\n      </div>\n      \n      <div class=\"receipt-table\">\n        <table>\n          <caption>Product checks sent</caption>\n          <thead><tr><th scope=\"col\">Product</th><th scope=\"col\">Stock</th><th scope=\"col\">Units sold</th><th scope=\"col\">Shelf price</th><th scope=\"col\">Promotion</th></tr></thead>\n          <tbody id=\"receipt-items\"></tbody>\n        </table>\n      </div>\n      <dl class=\"receipt-notes\">\n        <dt>Feedback and recommendations</dt><dd id=\"receipt-feedback\"></dd>\n        <dt>Competitor pricing</dt><dd id=\"receipt-competitor\"></dd>\n      </dl>\n      <button id=\"new-visit\" type=\"button\">Check the other shop</button>\n    </section>\n  </main>\n  <datalist id=\"promotion-types\">\n    <option value=\"Percentage discount\"></option>\n    <option value=\"Price reduction\"></option>\n    <option value=\"Multi-buy\"></option>\n    <option value=\"Buy 2, get 1 free\"></option>\n    <option value=\"Member price\"></option>\n  </datalist>\n";
 const catalogue = [
   [254, 'Bollinger', 'Special Cuvée 75 cl'],
   [257, 'Bollinger', 'Rosé 75 cl'],
@@ -171,7 +171,7 @@ function showLastPrices(placeholder) {
   for (const card of products.querySelectorAll('.product-card')) {
     const last = lastPrices[card.dataset.item];
     card.querySelector('[data-last-price]').textContent = placeholder ??
-      (last === undefined ? ' · No previous price' : ' · Last price ' + currency.format(last));
+      (last === undefined ? ' · No previous price' : 'Last price ' + currency.format(last));
     showPriceChange(card);
   }
 }
@@ -212,7 +212,30 @@ function resetVisit() {
   loadLastPrices();
 }
 
+let timer;
+function stopCountdown(){
+ clearInterval(timer);
+ root.querySelector('#countdown').textContent='Automatic return paused';
+ root.querySelector('#pause').hidden=true;
+}
+function startCountdown(){
+ clearInterval(timer);
+ const end=Date.now()+8000;
+ const message=root.querySelector('#countdown');
+ root.querySelector('#pause').hidden=false;
+ message.textContent='Back to My reports in 8 s';
+ timer=setInterval(()=>{
+   if(!host.isConnected){clearInterval(timer);return;}
+   const seconds=Math.ceil((end-Date.now())/1000);
+   if(seconds<=0){clearInterval(timer);onHome();return;}
+   message.textContent='Back to My reports in '+seconds+' s';
+ },200);
+}
+root.querySelector('#home').onclick=()=>{stopCountdown();onHome();};
+root.querySelector('#pause').onclick=stopCountdown;
 root.querySelector('#new-visit').addEventListener('click', () => {
+  stopCountdown();
+  root.querySelector('.intro').hidden=false;
   resetVisit();
   receipt.hidden = true;
   visit.hidden = false;
@@ -253,7 +276,8 @@ function showReceipt(saved, visitData) {
     `${shop} · ${date} · Report ${saved.report_id}`;
   const pieces = saved.pieces_sold ?? '—';
   const turnover = saved.turnover_chf == null ? '—' : currency.format(saved.turnover_chf);
-  root.querySelector('#receipt-totals').textContent = `Pieces sold: ${pieces} · Turnover: ${turnover}`;
+  root.querySelector('#pieces').textContent=pieces;
+  root.querySelector('#turnover').textContent=turnover;
 
   const rows = visitData.items.map(item => {
     const [, brand, name] = catalogue.find(([id]) => id === item.item_id);
@@ -263,18 +287,28 @@ function showReceipt(saved, visitData) {
     const promotion = item.promotion_status === 'active' ? item.promo_details + ' · ' + currency.format(item.promo_price)
       : item.promotion_status === 'no_promotion' ? 'No promotion' : '—';
     for (const value of [brand + ' ' + name, stock, item.qty ?? '—', shelf, promotion]) {
-      row.insertCell().textContent = value;
+      const cell=row.insertCell();
+      cell.dataset.title=['Product','Stock','Units sold','Shelf price','Promotion'][cell.cellIndex];
+      cell.textContent=value;
     }
     return row;
   });
   root.querySelector('#receipt-items').replaceChildren(...rows);
   root.querySelector('#receipt-feedback').textContent = visitData.feedback || '—';
   root.querySelector('#receipt-competitor').textContent = visitData.competitor || '—';
-  const pictureLinks = (saved.pictures || []).map(picture => {
+  const pictureLinks = (saved.pictures || []).map((picture,index) => {
     const item = document.createElement('li');
     const link = document.createElement('a');
     link.href = picture.url;
-    link.textContent = picture.label;
+    link.textContent = picture.label || 'Photo '+(index+1);
+    const photo=photos.find(p=>picture.url.includes(p.id))||photos[index];
+    if(photo){
+      const thumb=document.createElement('img');
+      thumb.src=photo.preview;
+      thumb.alt=picture.label || 'Visit photo';
+      link.prepend(thumb);
+    }
+    link.onclick=stopCountdown;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     item.append(link);
@@ -286,7 +320,10 @@ function showReceipt(saved, visitData) {
   receipt.hidden = false;
   const title = root.querySelector('#receipt-title');
   title.tabIndex = -1;
-  title.focus();
+  root.querySelector('.intro').hidden=true;
+  title.focus({preventScroll:true});
+  window.scrollTo(0,0);
+  startCountdown();
 }
 
 visit.addEventListener('submit', async event => {
@@ -332,13 +369,13 @@ visit.addEventListener('submit', async event => {
 
 
 
-root.querySelector('#assignment').textContent=slot.name+' · ZRH · Campaign '+profile.campaign+' · Bollinger & Delamain';
+root.querySelector('#assignment').textContent='ZRH · Campaign '+profile.campaign+' · Bollinger & Delamain';
 visit.hidden=false;
 resetVisit();
 if(preview){
- root.querySelector('#mode').textContent='Preview only · Only the assigned promoter can submit from the shift date.';
+ root.querySelector('#mode').textContent='Preview only · Submission opens for the assigned promoter on the visit date.';
  visit.querySelector('button[type="submit"]').disabled=true;
 }
-const observer=new MutationObserver(()=>{if(!host.isConnected){clearPhotos();observer.disconnect();}});
+const observer=new MutationObserver(()=>{if(!host.isConnected){clearInterval(timer);clearPhotos();observer.disconnect();}});
 observer.observe(document.querySelector('#main'),{childList:true,subtree:true});
 }
