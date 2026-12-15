@@ -80,3 +80,6 @@ dt{margin-top:12px}dd{white-space:pre-wrap}
 #receipt-photo-list p{font-size:12px}
 #send{flex:1 1 auto}
 #send-status{margin-top:18px}
+
+#receipt.reviewing #send{width:100%;margin-top:10px}
+#receipt.reviewing #send:disabled{opacity:1;color:#645764;background:#eee8ec}
