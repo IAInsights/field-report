@@ -71,3 +71,6 @@ dt{margin-top:12px}dd{white-space:pre-wrap}
  td:first-child{text-align:left;font-weight:700}
  td:not(:first-child):before{content:attr(data-title);color:#736977;flex:none}
 }
+
+.photo-card select{display:block;width:100%;background:white;color:inherit;border:1px solid #d8cfd6;border-radius:10px;font-family:inherit;font-size:16px;padding:10px;min-height:46px;margin:5px 0 12px}
+#receipt-photo-list p{font-size:13px;white-space:pre-wrap;margin-top:5px}

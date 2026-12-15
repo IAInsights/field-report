@@ -3,7 +3,7 @@ export let busy=false;
 export function renderZurich(host,profile,slot,onHome) {
  const preview=!slot.mine || slot.day>profile.today;
  const root=host.attachShadow({mode:'open'});
- root.innerHTML="<link rel=\"stylesheet\" href=\"./zurich.css?v=mobile3\">\n  \n  <main class=\"shell\">\n    <div class=\"intro\">\n      <p class=\"eyebrow\">AVOLTA · ZURICH AIRPORT</p>\n      <h1>Bollinger Zurich Store Check</h1><p id=\"assignment\"></p><p id=\"mode\" role=\"status\"></p>\n      \n    </div>\n    \n    <form id=\"visit\" hidden>\n      <section class=\"panel\" aria-labelledby=\"visit-title\">\n        <div class=\"section-heading\"><span class=\"step\">01</span><h2 id=\"visit-title\">Choose your shop</h2></div>\n        <div class=\"fields\">\n          <fieldset class=\"choice-list\">\n            <legend hidden>Shop</legend>\n            <label><input type=\"radio\" name=\"store_id\" value=\"32465\" required> ZRHL1 · Departures Level 1</label>\n            <label><input type=\"radio\" name=\"store_id\" value=\"32466\"> ZRHL2 · Departures Level 2</label>\n          </fieldset>\n          <input type=\"hidden\" name=\"date\">\n        </div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"products-title\">\n        <div class=\"section-heading\"><span class=\"step\">02</span><h2 id=\"products-title\">Sales, stock &amp; prices</h2></div>\n        <p class=\"hint\">Stock defaults to Good stock. Change it where needed.</p>\n        <p class=\"message\" id=\"price-status\" role=\"status\"></p>\n        <div id=\"products\"></div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"notes-title\">\n        <div class=\"section-heading\"><span class=\"step\">03</span><h2 id=\"notes-title\">Visit notes</h2></div>\n        <div class=\"fields\">\n          <label>Feedback and recommendations <textarea name=\"feedback\" rows=\"4\" maxlength=\"4000\"></textarea></label>\n          <label>Competitor pricing <textarea name=\"competitor\" rows=\"4\" maxlength=\"4000\"></textarea></label>\n        </div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"photos-title\">\n        <div class=\"section-heading\"><span class=\"step\">04</span><h2 id=\"photos-title\">Visit photos</h2></div>\n        <p class=\"hint\">Add up to five JPEG, PNG or WebP photos, up to 5 MB each.</p>\n        <label>Add photos <input id=\"photo-files\" type=\"file\" accept=\"image/jpeg,image/png,image/webp\" multiple></label>\n        <p id=\"photo-status\" class=\"message\" role=\"status\"></p>\n        <ul id=\"photo-list\" class=\"photo-list\"></ul>\n      </section>\n      <div class=\"submit-panel\">\n        <p id=\"save-status\" class=\"message\" role=\"status\"></p>\n        <button type=\"submit\">Submit visit</button>\n      </div>\n    </form>\n    <section id=\"receipt\" class=\"panel\" aria-labelledby=\"receipt-title\" hidden>\n      <h2 id=\"receipt-title\">✓ Visit saved</h2>\n      <p id=\"receipt-text\" role=\"status\"></p>\n      <div class=\"metrics\"><div>Units sold<strong id=\"pieces\"></strong></div><div>Turnover<strong id=\"turnover\"></strong></div></div>\n<div class=\"return\"><span id=\"countdown\"></span><button type=\"button\" id=\"pause\">Stay on recap</button><button type=\"button\" id=\"home\">My reports</button></div>\n<div id=\"receipt-photos\" class=\"receipt-photos\" hidden>\n        <h3>Photos saved</h3>\n        <ul id=\"receipt-photo-list\"></ul>\n      </div>\n      \n      <div class=\"receipt-table\">\n        <table>\n          <caption>Product checks sent</caption>\n          <thead><tr><th scope=\"col\">Product</th><th scope=\"col\">Stock</th><th scope=\"col\">Units sold</th><th scope=\"col\">Shelf price</th><th scope=\"col\">Promotion</th></tr></thead>\n          <tbody id=\"receipt-items\"></tbody>\n        </table>\n      </div>\n      <dl class=\"receipt-notes\">\n        <dt>Feedback and recommendations</dt><dd id=\"receipt-feedback\"></dd>\n        <dt>Competitor pricing</dt><dd id=\"receipt-competitor\"></dd>\n      </dl>\n      <button id=\"new-visit\" type=\"button\">Check the other shop</button>\n    </section>\n  </main>\n  <datalist id=\"promotion-types\">\n    <option value=\"Percentage discount\"></option>\n    <option value=\"Price reduction\"></option>\n    <option value=\"Multi-buy\"></option>\n    <option value=\"Buy 2, get 1 free\"></option>\n    <option value=\"Member price\"></option>\n  </datalist>\n";
+ root.innerHTML="<link rel=\"stylesheet\" href=\"./zurich.css?v=prices4\">\n  \n  <main class=\"shell\">\n    <div class=\"intro\">\n      <p class=\"eyebrow\">AVOLTA · ZURICH AIRPORT</p>\n      <h1>Bollinger Zurich Store Check</h1><p id=\"assignment\"></p><p id=\"mode\" role=\"status\"></p>\n      \n    </div>\n    \n    <form id=\"visit\" hidden>\n      <section class=\"panel\" aria-labelledby=\"visit-title\">\n        <div class=\"section-heading\"><span class=\"step\">01</span><h2 id=\"visit-title\">Choose your shop</h2></div>\n        <div class=\"fields\">\n          <fieldset class=\"choice-list\">\n            <legend hidden>Shop</legend>\n            <label><input type=\"radio\" name=\"store_id\" value=\"32465\" required> ZRHL1 · Departures Level 1</label>\n            <label><input type=\"radio\" name=\"store_id\" value=\"32466\"> ZRHL2 · Departures Level 2</label>\n          </fieldset>\n          <input type=\"hidden\" name=\"date\">\n        </div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"products-title\">\n        <div class=\"section-heading\"><span class=\"step\">02</span><h2 id=\"products-title\">Sales, stock &amp; prices</h2></div>\n        <p class=\"hint\">Stock defaults to Good stock. Change it where needed.</p>\n        <p class=\"message\" id=\"price-status\" role=\"status\"></p>\n        <div id=\"products\"></div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"notes-title\">\n        <div class=\"section-heading\"><span class=\"step\">03</span><h2 id=\"notes-title\">Visit notes</h2></div>\n        <div class=\"fields\">\n          <label>Feedback and recommendations <textarea name=\"feedback\" rows=\"4\" maxlength=\"4000\"></textarea></label>\n          <label>Competitor pricing <textarea name=\"competitor\" rows=\"4\" maxlength=\"4000\"></textarea></label>\n        </div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"photos-title\">\n        <div class=\"section-heading\"><span class=\"step\">04</span><h2 id=\"photos-title\">Visit photos</h2></div>\n        <p class=\"hint\">Add up to five JPEG, PNG or WebP photos, up to 5 MB each.</p>\n        <label>Add photos <input id=\"photo-files\" type=\"file\" accept=\"image/jpeg,image/png,image/webp\" multiple></label>\n        <p id=\"photo-status\" class=\"message\" role=\"status\"></p>\n        <ul id=\"photo-list\" class=\"photo-list\"></ul>\n      </section>\n      <div class=\"submit-panel\">\n        <p id=\"save-status\" class=\"message\" role=\"status\"></p>\n        <button type=\"submit\">Submit visit</button>\n      </div>\n    </form>\n    <section id=\"receipt\" class=\"panel\" aria-labelledby=\"receipt-title\" hidden>\n      <h2 id=\"receipt-title\">✓ Visit saved</h2>\n      <p id=\"receipt-text\" role=\"status\"></p>\n      <div class=\"metrics\"><div>Units sold<strong id=\"pieces\"></strong></div><div>Turnover<strong id=\"turnover\"></strong></div></div>\n<div class=\"return\"><span id=\"countdown\"></span><button type=\"button\" id=\"pause\">Stay on recap</button><button type=\"button\" id=\"home\">My reports</button></div>\n<div id=\"receipt-photos\" class=\"receipt-photos\" hidden>\n        <h3>Photos saved</h3>\n        <ul id=\"receipt-photo-list\"></ul>\n      </div>\n      \n      <div class=\"receipt-table\">\n        <table>\n          <caption>Product checks sent</caption>\n          <thead><tr><th scope=\"col\">Product</th><th scope=\"col\">Stock</th><th scope=\"col\">Units sold</th><th scope=\"col\">Shelf price</th><th scope=\"col\">Promotion</th></tr></thead>\n          <tbody id=\"receipt-items\"></tbody>\n        </table>\n      </div>\n      <dl class=\"receipt-notes\">\n        <dt>Feedback and recommendations</dt><dd id=\"receipt-feedback\"></dd>\n        <dt>Competitor pricing</dt><dd id=\"receipt-competitor\"></dd>\n      </dl>\n      <button id=\"new-visit\" type=\"button\">Check the other shop</button>\n    </section>\n  </main>\n  <datalist id=\"promotion-types\">\n    <option value=\"Percentage discount\"></option>\n    <option value=\"Price reduction\"></option>\n    <option value=\"Multi-buy\"></option>\n    <option value=\"Buy 2, get 1 free\"></option>\n    <option value=\"Member price\"></option>\n  </datalist>\n";
 const catalogue = [
   [254, 'Bollinger', 'Special Cuvée 75 cl'],
   [257, 'Bollinger', 'Rosé 75 cl'],
@@ -31,6 +31,7 @@ const currency = new Intl.NumberFormat('en-CH', { style: 'currency', currency: '
 let retry;
 let lastPrices = {};
 let priceLookup = 0;
+let loadingPrices=false;
 let photos = [];
 
 function showStatus(element, message, error = false) {
@@ -67,7 +68,11 @@ photoInput.addEventListener('change', () => {
     image.alt = 'Selected visit photo';
     const controls = document.createElement('div');
     controls.innerHTML = `
-      <label>Photo label <input type="text" data-photo-label maxlength="200" required></label>
+      <label>Photo label <select data-photo-label required>
+        <option value="">Select a label</option>
+        <option>Stand</option><option>Gondola</option><option>Backwall</option><option>Competition</option>
+      </select></label>
+      <label>Comment (optional)<textarea data-photo-comment rows="2" placeholder="Add a comment about this photo"></textarea></label>
       <div class="fields">
         <fieldset class="choice-list"><legend>Brand</legend>
           <label><input type="radio" name="photo-brand-${photo.id}" value="574" checked> Bollinger</label>
@@ -75,7 +80,7 @@ photoInput.addEventListener('change', () => {
         </fieldset>
         <button type="button">Remove photo</button>
       </div>`;
-    controls.querySelector('[data-photo-label]').value = file.name.slice(0, 200);
+
     controls.querySelector('button').addEventListener('click', () => {
       URL.revokeObjectURL(photo.preview);
       photos = photos.filter(selected => selected.id !== photo.id);
@@ -98,6 +103,7 @@ async function photoManifest(selected) {
     return {
       id: photo.id, brand_id: Number(photo.card.querySelector('input[type="radio"]:checked').value),
       name: photo.file.name.slice(0, 200), mime: photo.file.type, size: photo.file.size, sha256, label,
+      comments: photo.card.querySelector('[data-photo-comment]').value.trim() || null,
     };
   }));
 }
@@ -182,12 +188,25 @@ async function loadLastPrices() {
   lastPrices = {};
   showLastPrices(store ? ' · Loading last price…' : '');
   showStatus(priceStatus, '');
-  if (!store || preview) return;
+  loadingPrices=Boolean(store);
+  for(const card of products.querySelectorAll('.product-card')){
+    const field=card.querySelector('[data-field="regular_price"]');
+    field.value='';
+    field.oninput=()=>{field.dataset.edited='yes';};
+    delete field.dataset.edited;
+    showPriceChange(card);
+  }
+  if (!store) return;
   showStatus(priceStatus, 'Loading last shelf prices…');
   try {
     const prices = await post('/rest/v1/rpc/zurich_store_latest_prices', { p_store_id: Number(store) });
     if (lookup !== priceLookup) return;
-    lastPrices = prices;
+    lastPrices = prices || {};
+    for(const card of products.querySelectorAll('.product-card')){
+      const field=card.querySelector('[data-field="regular_price"]');
+      const last=lastPrices[card.dataset.item];
+      if(!field.dataset.edited && last!=null)field.value=Number(last).toFixed(2);
+    }
     showLastPrices();
     showStatus(priceStatus, '');
   } catch (error) {
@@ -195,7 +214,7 @@ async function loadLastPrices() {
       showLastPrices(' · Last price unavailable');
       showStatus(priceStatus, error.message, true);
     }
-  }
+  } finally {if(lookup===priceLookup)loadingPrices=false;}
 }
 
 visit.querySelectorAll('[name="store_id"]').forEach(shop => shop.addEventListener('change', loadLastPrices));
@@ -312,6 +331,7 @@ function showReceipt(saved, visitData) {
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     item.append(link);
+    if(picture.comments){const note=document.createElement("p");note.textContent=picture.comments;item.append(note);}
     return item;
   });
   root.querySelector('#receipt-photo-list').replaceChildren(...pictureLinks);
@@ -319,6 +339,11 @@ function showReceipt(saved, visitData) {
   visit.hidden = true;
   receipt.hidden = false;
   const title = root.querySelector('#receipt-title');
+  if(saved.report_id==='Preview'){
+    title.textContent='Preview · Nothing saved';
+    root.querySelector('#receipt-photos h3').textContent='Selected photos';
+    root.querySelector('caption').textContent='Product checks';
+  }
   title.tabIndex = -1;
   root.querySelector('.intro').hidden=true;
   title.focus({preventScroll:true});
@@ -328,7 +353,8 @@ function showReceipt(saved, visitData) {
 
 visit.addEventListener('submit', async event => {
   event.preventDefault();
-  if (preview || busy) return;
+  if (busy) return;
+  if(loadingPrices){showStatus(saveStatus,'Wait for prices to load, then try again.',true);return;}
   busy=true;
   const button = visit.querySelector('button[type="submit"]');
   const controls = [...visit.elements].map(element => ({ element, disabled: element.disabled }));
@@ -341,8 +367,14 @@ visit.addEventListener('submit', async event => {
     const selectedPhotos = [...photos];
     controls.forEach(({ element }) => { element.disabled = true; });
 
-    showStatus(saveStatus, selectedPhotos.length ? 'Preparing photos…' : 'Saving visit…');
+    showStatus(saveStatus, preview?'Preparing preview…':selectedPhotos.length ? 'Preparing photos…' : 'Saving visit…');
     const manifest = await photoManifest(selectedPhotos);
+    if(preview){
+      const saved={report_id:'Preview',pieces_sold:payload.items.reduce((n,i)=>n+(i.qty||0),0),
+        pictures:manifest.map(p=>({...p,url:selectedPhotos.find(f=>f.id===p.id).preview}))};
+      showReceipt(saved,payload);
+      return;
+    }
     const fingerprint = JSON.stringify({ visit: payload, photos: manifest });
     if (retry?.fingerprint !== fingerprint) retry = { fingerprint, id: crypto.randomUUID() };
     button.disabled = true;
@@ -373,8 +405,8 @@ root.querySelector('#assignment').textContent='ZRH · Campaign '+profile.campaig
 visit.hidden=false;
 resetVisit();
 if(preview){
- root.querySelector('#mode').textContent='Preview only · Submission opens for the assigned promoter on the visit date.';
- visit.querySelector('button[type="submit"]').disabled=true;
+ root.querySelector('#mode').textContent='Preview only · No data will be saved. Only the assigned promoter can submit on or after the visit date.';
+ visit.querySelector('button[type="submit"]').textContent='Preview recap';
 }
 const observer=new MutationObserver(()=>{if(!host.isConnected){clearInterval(timer);clearPhotos();observer.disconnect();}});
 observer.observe(document.querySelector('#main'),{childList:true,subtree:true});
