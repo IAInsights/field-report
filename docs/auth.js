@@ -56,10 +56,13 @@ export const testPlanningSql=()=>authenticatedRequest('/functions/v1/field-repor
 export const planningSync=(action='status')=>authenticatedRequest('/rest/v1/rpc/field_planning_sync',{p_action:action});
 export const sharedResults=token=>request('/rest/v1/rpc/field_shared_report',{p_token:token});
 export const photoContext=()=>authenticatedRequest('/rest/v1/rpc/field_photo_context',{});
-export async function uploadPhotos(form) {
+export const zurichProfile=(campaign=null)=>authenticatedRpc('zurich_field_profile',{p_campaign:campaign});
+export const zurichRequest=(path,body)=>body instanceof FormData ? sendPhotos(body,'zurich-visit-photos') : authenticatedRequest(path,body);
+export const uploadPhotos=form=>sendPhotos(form,'field-report-photos');
+async function sendPhotos(form,endpoint) {
   if(!authSession || authSession.expires_at*1000<Date.now()+60000)await refresh();
   const send=async()=>{
-    const response=await fetch(SUPABASE_URL+'/functions/v1/field-report-photos',{
+    const response=await fetch(SUPABASE_URL+'/functions/v1/'+endpoint,{
       method:'POST',headers:{apikey:PUBLISHABLE_KEY,Authorization:'Bearer '+authSession.access_token},
       body:form,cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(180000)
     });
