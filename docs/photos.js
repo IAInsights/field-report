@@ -127,12 +127,18 @@ export async function renderPhotos(root,{load,upload,userId,isCurrent=()=>true,o
     const panel=el('section','photo-recap'),heading=el('h2','','Photos saved'),details=el('dl','photo-recap-details');
     heading.tabIndex=-1;
     for(const [label,value] of recap.details)details.append(el('dt','',label),el('dd','',value));
-    const captions=el('ul');
-    for(const photo of recap.photos)captions.append(el('li','',photo));
+    const captions=el('ul','photo-recap-cards'),urls=[];
+    for(const {file,label} of recap.photos){
+      const card=el('li'),link=el('a'),img=el('img');
+      const url=URL.createObjectURL(file);urls.push(url);
+      link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.title=file.name;
+      img.src=url;img.alt=label+' · '+file.name;
+      link.append(img,el('span','',label));card.append(link);captions.append(card);
+    }
     const countdown=el('p','muted');
     const deadline=Date.now()+8000;
     let timer,finished=false;
-    function stop(){finished=true;clearTimeout(timer);}
+    function stop(){finished=true;clearTimeout(timer);for(const url of urls)URL.revokeObjectURL(url);}
     const more=button('Yes, add more photos',()=>{
       if(finished||!isCurrent())return;
       stop();panel.remove();form.hidden=false;
@@ -162,7 +168,7 @@ export async function renderPhotos(root,{load,upload,userId,isCurrent=()=>true,o
       const result=await upload(data);
       if(!Array.isArray(result?.pictures)||result.pictures.length!==state.photos.length)throw Error('Incomplete confirmation. Retry the same upload.');
       const selectedText=select=>select.selectedOptions[0]?.textContent||select.value;
-      recap={details:[['Photos',String(state.photos.length)],['Promoter',selectedText(promoter)],['Brand',selectedText(brand)],['Sector',selectedText(sector)],['Store',selectedText(store)],['Date',date.value]],photos:state.photos.map(p=>p.file.name+' · '+(p.label.selectedOptions[0]?.textContent||p.label.value))};
+      recap={details:[['Photos',String(state.photos.length)],['Promoter',selectedText(promoter)],['Brand',selectedText(brand)],['Sector',selectedText(sector)],['Store',selectedText(store)],['Date',date.value]],photos:state.photos.map(p=>({file:p.file,label:p.label.selectedOptions[0]?.textContent||p.label.value}))};
       if(comments.value.trim())recap.details.push(['Comments',comments.value.trim()]);
       state.retry=null;resetSelection();state.comments='';comments.value='';files.value='';state.message='Photos saved. They are available in galleries and reporting.';
     }catch(error){state.message=error.message||'Upload interrupted. Keep this tab open and retry.';}
