@@ -3,7 +3,7 @@ export let busy=false;
 export function renderZurich(host,profile,slot,onHome) {
  const preview=!slot.mine || slot.day>profile.today;
  const root=host.attachShadow({mode:'open'});
- root.innerHTML="<link rel=\"stylesheet\" href=\"./zurich.css?v=send8\">\n  \n  <main class=\"shell\">\n    <div class=\"intro\">\n      <p class=\"eyebrow\">AVOLTA · ZURICH AIRPORT</p>\n      <h1>Bollinger Zurich Store Check</h1><p id=\"assignment\"></p><p id=\"mode\" role=\"status\"></p>\n      \n    </div>\n    \n    <form id=\"visit\" hidden>\n      <section class=\"panel\" aria-labelledby=\"visit-title\">\n        <div class=\"section-heading\"><span class=\"step\">01</span><h2 id=\"visit-title\">Choose your shop</h2></div>\n        <div class=\"fields\">\n          <fieldset class=\"choice-list\">\n            <legend hidden>Shop</legend>\n            <label><input type=\"radio\" name=\"store_id\" value=\"32465\" required> ZRHL1 · Departures Level 1</label>\n            <label><input type=\"radio\" name=\"store_id\" value=\"32466\"> ZRHL2 · Departures Level 2</label>\n          </fieldset>\n          <input type=\"hidden\" name=\"date\">\n        </div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"products-title\">\n        <div class=\"section-heading\"><span class=\"step\">02</span><h2 id=\"products-title\">Sales, stock &amp; prices</h2></div>\n        <p class=\"hint\">Stock defaults to Good stock. Change it where needed.</p>\n        <p class=\"message\" id=\"price-status\" role=\"status\"></p>\n        <div id=\"products\"></div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"notes-title\">\n        <div class=\"section-heading\"><span class=\"step\">03</span><h2 id=\"notes-title\">Visit notes</h2></div>\n        <div class=\"fields\">\n          <label>Feedback and recommendations <textarea name=\"feedback\" rows=\"4\" maxlength=\"4000\"></textarea></label>\n          <label>Competitor pricing <textarea name=\"competitor\" rows=\"4\" maxlength=\"4000\"></textarea></label>\n        </div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"photos-title\">\n        <div class=\"section-heading\"><span class=\"step\">04</span><h2 id=\"photos-title\">Visit photos</h2></div>\n        <p class=\"hint\">Add up to five JPEG, PNG or WebP photos, up to 5 MB each.</p>\n        <label>Add photos <input id=\"photo-files\" type=\"file\" accept=\"image/jpeg,image/png,image/webp\" multiple></label>\n        <p id=\"photo-status\" class=\"message\" role=\"status\"></p>\n        <ul id=\"photo-list\" class=\"photo-list\"></ul>\n      </section>\n      <div class=\"submit-panel\">\n        <p id=\"save-status\" class=\"message\" role=\"status\"></p>\n        <button type=\"submit\">Review report</button>\n      </div>\n    </form>\n    <section id=\"receipt\" class=\"panel\" aria-labelledby=\"receipt-title\" hidden>\n      <h2 id=\"receipt-title\">✓ Visit saved</h2>\n      <p id=\"receipt-text\" role=\"status\"></p>\n      <div class=\"metrics\"><div>Units sold<strong id=\"pieces\"></strong></div><div><span id=\"turnover-label\">Turnover</span><strong id=\"turnover\"></strong></div></div>\n\n<div id=\"receipt-photos\" class=\"receipt-photos\" hidden>\n        <h3>Photos saved</h3>\n        <ul id=\"receipt-photo-list\"></ul>\n      </div>\n      \n      <div class=\"receipt-table\">\n        <table>\n          <caption>Product checks sent</caption>\n          <thead><tr><th scope=\"col\">Product</th><th scope=\"col\">Stock</th><th scope=\"col\">Units sold</th><th scope=\"col\">Shelf price</th><th scope=\"col\">Promotion</th></tr></thead>\n          <tbody id=\"receipt-items\"></tbody>\n        </table>\n      </div>\n      <dl class=\"receipt-notes\">\n        <dt>Feedback and recommendations</dt><dd id=\"receipt-feedback\"></dd>\n        <dt>Competitor pricing</dt><dd id=\"receipt-competitor\"></dd>\n      </dl>\n      <p id=\"send-status\" role=\"status\" class=\"message\"></p>\n      <div class=\"return\">\n        <button type=\"button\" id=\"edit\">Edit report</button>\n        <button type=\"button\" id=\"send\">Validate &amp; send report</button>\n        <button type=\"button\" id=\"home\">My reports</button>\n        <button id=\"new-visit\" type=\"button\">Check the other shop</button></div>\n    </section>\n  </main>\n  <datalist id=\"promotion-types\">\n    <option value=\"Percentage discount\"></option>\n    <option value=\"Price reduction\"></option>\n    <option value=\"Multi-buy\"></option>\n    <option value=\"Buy 2, get 1 free\"></option>\n    <option value=\"Member price\"></option>\n  </datalist>\n";
+ root.innerHTML="<link rel=\"stylesheet\" href=\"./zurich.css?v=list9\">\n  \n  <main class=\"shell\">\n    <div class=\"intro\">\n      <p class=\"eyebrow\">AVOLTA · ZURICH AIRPORT</p>\n      <h1>Bollinger Zurich Store Check</h1><p id=\"assignment\"></p><p id=\"mode\" role=\"status\"></p>\n      \n    </div>\n    \n    <form id=\"visit\" hidden>\n      <section class=\"panel\" aria-labelledby=\"visit-title\">\n        <div class=\"section-heading\"><span class=\"step\">01</span><h2 id=\"visit-title\">Choose your shop</h2></div>\n        <div class=\"fields\">\n          <fieldset class=\"choice-list\">\n            <legend hidden>Shop</legend>\n            <label><input type=\"radio\" name=\"store_id\" value=\"32465\" required> ZRHL1 · Departures Level 1</label>\n            <label><input type=\"radio\" name=\"store_id\" value=\"32466\"> ZRHL2 · Departures Level 2</label>\n          </fieldset>\n          <input type=\"hidden\" name=\"date\">\n        </div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"products-title\">\n        <div class=\"section-heading\"><span class=\"step\">02</span><h2 id=\"products-title\">Product checks</h2></div>\n        <p class=\"hint\">Tap a value to edit it. Stock defaults to Good stock.</p>\n        <p class=\"message\" id=\"price-status\" role=\"status\"></p>\n        <div id=\"products\"></div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"notes-title\">\n        <div class=\"section-heading\"><span class=\"step\">03</span><h2 id=\"notes-title\">Visit notes</h2></div>\n        <div class=\"fields\">\n          <label>Feedback and recommendations <textarea name=\"feedback\" rows=\"4\" maxlength=\"4000\"></textarea></label>\n          <label>Competitor pricing <textarea name=\"competitor\" rows=\"4\" maxlength=\"4000\"></textarea></label>\n        </div>\n      </section>\n      <section class=\"panel\" aria-labelledby=\"photos-title\">\n        <div class=\"section-heading\"><span class=\"step\">04</span><h2 id=\"photos-title\">Visit photos</h2></div>\n        <p class=\"hint\">Add up to five JPEG, PNG or WebP photos, up to 5 MB each.</p>\n        <label>Add photos <input id=\"photo-files\" type=\"file\" accept=\"image/jpeg,image/png,image/webp\" multiple></label>\n        <p id=\"photo-status\" class=\"message\" role=\"status\"></p>\n        <ul id=\"photo-list\" class=\"photo-list\"></ul>\n      </section>\n      <div class=\"submit-panel\">\n        <p id=\"save-status\" class=\"message\" role=\"status\"></p>\n        <button type=\"submit\">Review report</button>\n      </div>\n    </form>\n    <section id=\"receipt\" class=\"panel\" aria-labelledby=\"receipt-title\" hidden>\n      <h2 id=\"receipt-title\">✓ Visit saved</h2>\n      <p id=\"receipt-text\" role=\"status\"></p>\n      <div class=\"metrics\"><div>Units sold<strong id=\"pieces\"></strong></div><div><span id=\"turnover-label\">Turnover</span><strong id=\"turnover\"></strong></div></div>\n\n<div id=\"receipt-photos\" class=\"receipt-photos\" hidden>\n        <h3>Photos saved</h3>\n        <ul id=\"receipt-photo-list\"></ul>\n      </div>\n      \n      <div class=\"receipt-table\">\n        <table>\n          <caption>Product checks sent</caption>\n          <thead><tr><th scope=\"col\">Product</th><th scope=\"col\">Stock</th><th scope=\"col\">Units sold</th><th scope=\"col\">Shelf price</th><th scope=\"col\">Promotion</th></tr></thead>\n          <tbody id=\"receipt-items\"></tbody>\n        </table>\n      </div>\n      <dl class=\"receipt-notes\">\n        <dt>Feedback and recommendations</dt><dd id=\"receipt-feedback\"></dd>\n        <dt>Competitor pricing</dt><dd id=\"receipt-competitor\"></dd>\n      </dl>\n      <p id=\"send-status\" role=\"status\" class=\"message\"></p>\n      <div class=\"return\">\n        <button type=\"button\" id=\"edit\">Edit report</button>\n        <button type=\"button\" id=\"send\">Validate &amp; send report</button>\n        <button type=\"button\" id=\"home\">My reports</button>\n        <button id=\"new-visit\" type=\"button\">Check the other shop</button></div>\n    </section>\n  </main>\n  <datalist id=\"promotion-types\">\n    <option value=\"Percentage discount\"></option>\n    <option value=\"Price reduction\"></option>\n    <option value=\"Multi-buy\"></option>\n    <option value=\"Buy 2, get 1 free\"></option>\n    <option value=\"Member price\"></option>\n  </datalist>\n";
 const catalogue = [
   [254, 'Bollinger', 'Special Cuvée 75 cl'],
   [257, 'Bollinger', 'Rosé 75 cl'],
@@ -125,27 +125,23 @@ for (const [id, brand, name] of catalogue) {
   card.className = 'product-card';
   card.dataset.item = id;
   card.innerHTML = `
-    <h4><span data-product-name>${name}</span><span class="last-price" data-last-price></span></h4>
+    <h4><span data-product-name>${brand} ${name}</span></h4>
     <div class="fields">
-      <fieldset class="choice-list">
-        <legend>Stock level</legend>
-        <label><input type="radio" name="stock-${id}" value="0"> Out of stock</label>
-        <label><input type="radio" name="stock-${id}" value="1"> Low stock</label>
-        <label><input type="radio" name="stock-${id}" value="2" checked> Good stock</label>
-      </fieldset>
-      <label>Units sold <input data-field="qty" type="number" min="0" max="2147483647" step="1" inputmode="numeric"></label>
-      <label>Shelf price (CHF) <input data-field="regular_price" type="number" min="0" max="999999.99" step=".01" inputmode="decimal"></label>
-      <fieldset class="choice-list">
-        <legend>Promotion</legend>
-        <label><input type="radio" name="promotion-${id}" value="no_promotion" checked> No promotion</label>
-        <label><input type="radio" name="promotion-${id}" value="active"> Active promotion</label>
-      </fieldset>
+      <label>Stock<select name="stock-${id}">
+        <option value="0">Out of stock</option><option value="1">Low stock</option><option value="2" selected>Good stock</option>
+      </select></label>
+      <label>Units sold <input data-field="qty" placeholder="—" type="number" min="0" max="2147483647" step="1" inputmode="numeric"></label>
+      <label>Shelf price (CHF) <input data-field="regular_price" placeholder="—" type="number" min="0" max="999999.99" step=".01" inputmode="decimal"></label>
+      <label>Promotion<select name="promotion-${id}">
+        <option value="no_promotion">No promotion</option><option value="active">Active promotion</option>
+      </select></label>
       <label hidden>Promotion type &amp; offer
         <input data-field="promo_details" list="promotion-types" maxlength="160" pattern=".*\\S.*" placeholder="e.g. 20% off" disabled>
       </label>
       <label hidden>Discount (%)<input data-field="discount" type="text" inputmode="decimal" placeholder="-20" maxlength="10" disabled></label>
       <label hidden>Promo unit price (CHF) <input data-field="promo_price" type="number" min="0" max="999999.99" step=".01" inputmode="decimal" disabled></label>
     </div>
+    <span class="last-price" data-last-price></span>
     <p class="price-change" data-price-change role="status" hidden></p>`;
   productList.append(card);
   const promoPrice = card.querySelector('[data-field="promo_price"]');
@@ -214,7 +210,7 @@ function showLastPrices(placeholder) {
   for (const card of products.querySelectorAll('.product-card')) {
     const last = lastPrices[card.dataset.item];
     card.querySelector('[data-last-price]').textContent = placeholder ??
-      (last === undefined ? ' · No previous price' : 'Last price ' + currency.format(last));
+      (last === undefined ? 'No previous price' : '');
     showPriceChange(card);
   }
 }
@@ -223,7 +219,7 @@ async function loadLastPrices() {
   const lookup = ++priceLookup;
   const store = visit.elements.store_id.value;
   lastPrices = {};
-  showLastPrices(store ? ' · Loading last price…' : '');
+  showLastPrices(store ? 'Loading last price…' : '');
   showStatus(priceStatus, '');
   loadingPrices=Boolean(store);
   for(const card of products.querySelectorAll('.product-card')){
@@ -248,7 +244,7 @@ async function loadLastPrices() {
     showStatus(priceStatus, '');
   } catch (error) {
     if (lookup === priceLookup) {
-      showLastPrices(' · Last price unavailable');
+      showLastPrices('Last price unavailable');
       showStatus(priceStatus, error.message, true);
     }
   } finally {if(lookup===priceLookup)loadingPrices=false;}
@@ -261,7 +257,7 @@ function resetVisit() {
   visit.reset();
   dateInput.value = slot.day;
   for (const card of products.querySelectorAll('.product-card')) {
-    card.querySelector('[name="promotion-' + card.dataset.item + '"]:checked').dispatchEvent(new Event('change'));
+    card.querySelector('[name="promotion-' + card.dataset.item + '"]').dispatchEvent(new Event('change'));
   }
   retry = undefined;
   showStatus(saveStatus, '');
@@ -295,10 +291,10 @@ function readItems() {
   for (const card of products.querySelectorAll('.product-card')) {
     const value = field => card.querySelector('[data-field="' + field + '"]').value;
     const number = field => value(field) === '' ? null : Number(value(field));
-    const stock = Number(card.querySelector('[name="stock-' + card.dataset.item + '"]:checked').value);
+    const stock = Number(card.querySelector('[name="stock-' + card.dataset.item + '"]').value);
     const qty = number('qty');
     const regular_price = number('regular_price');
-    const promotionChoice = card.querySelector('[name="promotion-' + card.dataset.item + '"]:checked').value;
+    const promotionChoice = card.querySelector('[name="promotion-' + card.dataset.item + '"]').value;
     const promotion_status = regular_price === null && promotionChoice !== 'active' ? 'not_checked' : promotionChoice;
     const promo_price = number('promo_price');
     if (regular_price === null && promotion_status !== 'not_checked') {

@@ -37,6 +37,9 @@ nav.addEventListener('keydown',event=>{
   if(menu&&event.key==='Escape'){menu.open=false;menu.querySelector('summary').focus();}
 });
 function drawNav(){
+  const role=document.getElementById('account-role');
+  role.textContent=session()&&me?(me.admin?'Manager':'Promoter'):'';
+  role.hidden=!role.textContent;
   nav.replaceChildren();nav.classList.toggle('member-nav',!me?.admin);if(!session())return;
   const email=session().user.email||'';const home=btn(me?.admin?'Formulaires':'My reports',()=>go(),'nav-link');
   home.prepend(icon('grid',17));home.title=home.textContent;home.setAttribute('aria-label',home.textContent);const profile=node('span','profile-chip');profile.title=email;const initials=(email.split('@')[0]||'').slice(0,2).toUpperCase();profile.append(node('span','avatar',initials),node('span','profile-name',email));
@@ -340,7 +343,7 @@ async function buildZurichCard(manager){
   actions.append(primary,link);body.append(actions);card.append(art,body);return card;
 }
 async function showZurich(area,isCurrent){
-  const [profile,mod]=await Promise.all([zurichProfile(),import('./zurich.js?v=send8')]);
+  const [profile,mod]=await Promise.all([zurichProfile(),import('./zurich.js?v=list9')]);
   if(!isCurrent())return;
   if(!profile?.slots.length)throw Error('No Zurich visit assigned to this account.');
   document.documentElement.lang='en';document.title='Bollinger Zurich · Field Report';
@@ -378,7 +381,7 @@ async function render(){
   const isCurrent=()=>ix===renderIndex&&area.isConnected;
   const homeLink=document.getElementById('home');
   if(view==='client'){
-    document.documentElement.lang='fr';nav.replaceChildren();homeLink.removeAttribute('href');homeLink.setAttribute('aria-label','GLOBE Travel Retail · Field Reports');
+    document.documentElement.lang='fr';document.getElementById('account-role').hidden=true;nav.replaceChildren();homeLink.removeAttribute('href');homeLink.setAttribute('aria-label','GLOBE Travel Retail · Field Reports');
     document.title='Rapport client · Field Report';
     const token=new URLSearchParams(url.hash.slice(1)).get('partage');
     await renderResults(area,{load:()=>token?sharedResults(token):null,isCurrent,onLoaded:r=>{document.title=r.title+' · Field Report';}});
