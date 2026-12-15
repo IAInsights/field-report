@@ -1,5 +1,5 @@
 import {api,manageResults,sharedResults,testPlanningSql,planningSync,session,logout,signInWithPassword,signInFromInput,consumeCallback,pendingEmail,authMessage} from './auth.js?v=zurich1';
-import {promoterListUrl,renderAdmin} from './admin.js?v=20261204-availability1';
+import {promoterListUrl,renderAdmin} from './admin.js?v=zurich-card2';
 import {renderReports,renderResults} from './results.js?v=20261201-categories1';
 import {appendReceipts} from './receipts.js?v=20261204-availability1';
 import {renderTerrain} from './terrain.js?v=20261202-mobile-ui1';
@@ -272,26 +272,49 @@ async function previewShiftReport(root, report) {
 }
 import {zurichProfile} from './auth.js?v=zurich1';
 let zurichBusy=()=>false;
-async function attachZurich(container){
+async function buildZurichCard(manager){
   let profile;
-  try{profile=await zurichProfile();}catch(e){console.warn('Zurich schedule unavailable');return;}
-  if(!profile||!container.isConnected)return;
-  const card=node('article','admin-panel');
-  card.append(node('h2','','Bollinger Zurich Store Check'),node('p','muted','ZRH · Campaign '+profile.campaign+' · Bollinger & Delamain'));
-  if(profile.slots.length){
-    const slot=profile.slots[0];
-    card.append(node('p','',slot.day+' · '+slot.name),btn(slot.mine&&slot.day<=profile.today?'Open report':'Preview schedule',()=>go('bollinger'),'btn primary'));
-  }else card.append(node('p','','No shifts scheduled.'));
-  if(profile.admin){
-    const label=node('label','field','Campaign ID'),input=node('input');
-    input.type='number';input.min='1';input.value=profile.campaign;label.append(input);
-    const details=node('details');details.append(node('summary','','Configure campaign'),label,btn('Save campaign',async()=>{
-      if(!Number.isSafeInteger(+input.value)||+input.value<1)return toast('Invalid campaign ID');
-      try{await zurichProfile(+input.value);await render();}catch(e){toast(e.message);}
-    }));card.append(details);
+  try{profile=await zurichProfile();}catch(e){console.warn('Zurich schedule unavailable');return null;}
+  if(!profile)return null;
+  const slot=profile.slots[0],live=slot?.mine&&slot.day<=profile.today;
+  const card=node('article',manager?'report-card':'admin-panel');
+  card.dataset.search='Bollinger Zurich Store Check Delamain ZRH ZRHL1 ZRHL2 '+profile.campaign;
+  const open=()=>go('bollinger');
+  if(!manager){
+    card.append(icon('clipboard-list',25),node('h2','','Bollinger Zurich Store Check'));
+    if(slot)card.append(node('p','report-availability muted',slot.day+' · '+slot.name));
+    const button=btn(live?'Open report':'Preview report',open,'btn primary');
+    button.disabled=!slot;card.append(button);return card;
   }
-  container.prepend(card);
-  container.parentNode?.querySelector('.empty-state.zurich-empty')?.remove();
+  const art=node('div','card-art kind-extime');
+  art.setAttribute('aria-hidden','true');
+  art.append(node('div','art-orbit'),node('div','art-line'),node('strong','art-mark','BOLLINGER'));
+  const body=node('div','card-body'),heading=node('div','card-heading'),pill=node('span','status-pill published','Publié');
+  pill.prepend(node('i'));heading.append(node('span','card-type','Store Check'),pill);
+  const h=node('h3'),title=btn('Bollinger Zurich Store Check',open,'card-title');
+  title.disabled=!slot;h.append(title);
+  const next=profile.slots.filter(s=>s.day>=profile.today).sort((a,b)=>a.day.localeCompare(b.day))[0];
+  const date=next?next.day.split('-').reverse().join('.'):'';
+  body.append(heading,h,node('p','slug-label','/bollinger-zurich'),node('div','card-meta','Bollinger & Delamain · ZRHL1 et ZRHL2'),
+    node('p','card-meta','Campagne '+profile.campaign+' · '+(next?'Visite du '+date:'Aucune visite à venir')));
+  if(profile.admin){
+    const row=node('div','actions'),settings=btn('Configurer la campagne',()=>{panel.hidden=!panel.hidden;settings.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden)input.focus();});
+    settings.prepend(icon('activity',16));settings.setAttribute('aria-expanded','false');row.append(settings);
+    const panel=node('div','field'),label=node('label','field','ID de campagne GI'),input=node('input');
+    input.type='number';input.min='1';input.value=profile.campaign;label.append(input);panel.hidden=true;
+    panel.append(label,btn('Enregistrer',async()=>{
+      if(!Number.isSafeInteger(+input.value)||+input.value<1)return toast('Identifiant incorrect');
+      try{await zurichProfile(+input.value);await render();}catch(e){toast(e.message);}
+    }));body.append(row,panel);
+  }
+  const actions=node('div','card-actions'),primary=btn(slot?(live?'Ouvrir la collecte':'Aperçu du formulaire'):'Aucune visite planifiée',open,'btn primary');
+  primary.disabled=!slot;primary.style.flex='1 0 100%';
+  const link=btn('Copier le lien terrain',async()=>{
+    const url=new URL('./?view=bollinger',location.href).href;
+    try{await navigator.clipboard.writeText(url);toast('Lien terrain copié.');}
+    catch{window.prompt('Lien terrain',url);}
+  });link.prepend(icon('link',16));
+  actions.append(primary,link);body.append(actions);card.append(art,body);return card;
 }
 async function showZurich(area,isCurrent){
   const [profile,mod]=await Promise.all([zurichProfile(),import('./zurich.js?v=zurich1')]);
@@ -321,8 +344,9 @@ async function memberReports(root){
     c.append(node('p','report-availability muted',period));
     if(r.available_now===false){open.disabled=true;open.textContent='Unavailable';c.append(node('p','report-availability-status','Currently unavailable'));}
     c.append(open);grid.append(c);}
-  const photos=node('article','admin-panel');photos.append(icon('upload',25),node('h2','','Pictures'),btn('Add photos',()=>go('photos'),'btn primary'));grid.append(photos);root.append(grid);void attachZurich(grid);
-  if(!rows.length)root.append(node('p','empty-state zurich-empty','No reports assigned to this account. Contact your operation manager for access.'));
+  const photos=node('article','admin-panel');photos.append(icon('upload',25),node('h2','','Pictures'),btn('Add photos',()=>go('photos'),'btn primary'));grid.append(photos);root.append(grid);
+  const zurich=await buildZurichCard(false);if(!root.isConnected)return;if(zurich)grid.insertBefore(zurich,photos);
+  if(!rows.length&&!zurich)root.append(node('p','empty-state zurich-empty','No reports assigned to this account. Contact your operation manager for access.'));
 }
 async function render(){
   const ix=++renderIndex;const area=node('div','workspace');main.replaceChildren(area);
@@ -390,8 +414,10 @@ async function render(){
     }
     else if(me.admin){
       document.title='Mes rapports · Field Report';
-      focusedSection=await renderAdmin(area,{api,view,id,section:url.hash.slice(1),ui,onNavigate:go,preview,openAccess:r=>go('access',r.id),copyLink});
-      if(view==='reports'&&isCurrent())void attachZurich(area);
+      const zurichCard=view==='reports'?await buildZurichCard(true):null;
+      if(!isCurrent())return;
+      focusedSection=await renderAdmin(area,{zurichCard,api,view,id,section:url.hash.slice(1),ui,onNavigate:go,preview,openAccess:r=>go('access',r.id),copyLink});
+
     }
     else{document.title='My reports · Field Report';await memberReports(area);}
   }catch(e){if(ix===renderIndex)errorPanel(area,e);}

@@ -93,13 +93,15 @@ function formDialog(parent, {title, body, accept, initial, submit}) {
 function gallery(root, ctx, reports) {
   const {onNavigate, copyLink, preview, api, ui} = ctx;
   let filter = 'all', search = '';
-  const published = reports.filter(isPublished).length;
-  const drafts = reports.length-published;
+  const extra=ctx.zurichCard;
+  const total=reports.length+Number(!!extra);
+  const published = reports.filter(isPublished).length+Number(!!extra);
+  const drafts = total-published;
   const metric = (label,value,icon) => `<article class="metric-card">${ic(icon)}<strong class="metric-value">${value}</strong><span class="metric-label">${label}</span></article>`;
   root.innerHTML = `<header class="admin-intro"><div><p class="eyebrow">Administration</p><h1>Formulaires terrain</h1>
     <p>Crée tes formulaires terrain et gère les accès de tes équipes.</p></div>
     <div class="actions">${withIcon('results','Rapports reçus','chart','secondary')}${withIcon('new','Créer un rapport','plus')}</div></header>
-    <div class="metrics-row">${metric('Rapports',reports.length,'layers')}${metric('Publiés',published,'globe')}${metric('Brouillons',drafts,'file-text')}</div>
+    <div class="metrics-row">${metric('Rapports',total,'layers')}${metric('Publiés',published,'globe')}${metric('Brouillons',drafts,'file-text')}</div>
     <section class="admin-library"><div class="section-head"><h2>Bibliothèque de rapports</h2></div>
     <div class="toolbar"><label class="search-box">${ic('search')}<input type="search" aria-label="Rechercher un rapport" placeholder="Rechercher un rapport…"></label>
     <div class="filter-tabs" role="group" aria-label="Statut des rapports">
@@ -109,6 +111,7 @@ function gallery(root, ctx, reports) {
     const grid = root.querySelector('.report-grid');
     if (!grid) return;
     const matched = reports.filter(r => (filter==='all'||(filter==='published')===isPublished(r)) && normalize(r.title+' '+r.slug).includes(normalize(search)));
+    const includeZurich = extra && filter!=='draft' && normalize(extra.dataset.search).includes(normalize(search));
     grid.innerHTML = matched.map(r => {
       const shift = r.config?.mode==='shift', version = Number(r.published_version), art = logoMark(r);
       return `<article class="report-card" data-id="${esc(r.id)}"><div class="card-art kind-${shift?'extime':'survey'}" aria-hidden="true">
@@ -121,7 +124,8 @@ function gallery(root, ctx, reports) {
       <div class="card-actions">${isPublished(r)?action('collect',r.slug==='extime-hospitality'?'Ouvrir la collecte':'Ouvrir le formulaire','primary'):''}${action('edit','Modifier','secondary')}${promoterLink(r)}${iconButton('show','Aperçu du formulaire','eye')}
       ${iconButton('access','Gérer les accès','users')}${iconButton('duplicate','Dupliquer le rapport','copy')}
       ${isPublished(r)?iconButton('share','Copier le lien terrain','link'):''}</div></div></article>`;
-    }).join('') || empty(reports.length?'Aucun résultat':'Ton premier rapport',reports.length?'Modifie la recherche ou le filtre.':'Crée un rapport pour commencer la collecte.');
+    }).join('') || (includeZurich ? '' : empty(total?'Aucun résultat':'Ton premier rapport',total?'Modifie la recherche ou le filtre.':'Crée un rapport pour commencer la collecte.'));
+    if(includeZurich)grid.append(extra);
     paintIcons(grid,ui);
   }
   root.querySelector('input[type=search]').addEventListener('input', e=>{ search=e.target.value; renderCards(); });
