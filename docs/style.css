@@ -117,3 +117,34 @@
 .member-reports-title{font-size:clamp(1.5rem,3vw,2rem);line-height:1.15;letter-spacing:-.035em;margin-bottom:20px}
 .report-availability{font-size:.9rem;overflow-wrap:anywhere}
 .report-availability-status{font-size:.85rem;font-weight:650;color:var(--brand-strong)}
+
+/* Manager navigation and library */
+.admin-library .report-card .card-actions{border-top:0;padding-top:10px}
+.manager-actions{display:flex;gap:10px}
+.manager-menu{position:relative}
+.manager-menu summary{display:flex;align-items:center;justify-content:center;gap:10px;min-height:44px;cursor:pointer;list-style:none;border-radius:10px;font-size:.9rem;font-weight:650;padding:0 12px}
+.manager-menu summary::-webkit-details-marker{display:none}
+.manager-menu summary::after{content:"";width:7px;height:7px;border-right:2px solid;border-bottom:2px solid;transform:translateY(-2px) rotate(45deg)}
+.manager-menu[open] summary,.manager-menu summary:hover{background:var(--light);color:var(--brand-strong)}
+.manager-menu[open] summary::after{transform:translateY(2px) rotate(225deg)}
+.manager-links{position:absolute;right:0;top:calc(100% + 8px);z-index:100;display:grid;gap:3px;min-width:202px;padding:8px;background:white;border:1px solid var(--border);border-radius:14px;box-shadow:0 12px 32px #3010241a}
+.topbar .manager-links .nav-link{display:flex;justify-content:flex-start;gap:10px;font-size:.9rem;padding:10px 12px;width:100%;min-height:44px}
+@media(max-width:1150px){.topbar:has(.manager-menu) .profile-name{display:none}}
+@media(max-width:960px){
+ .topbar:has(.manager-menu){display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;height:auto;padding:10px 16px 14px}
+ .topbar:has(.manager-menu) .topbar-actions{display:contents}
+ .topbar:has(.manager-menu) .profile-chip{display:none}
+ .manager-menu{grid-column:2;grid-row:1}
+ .topbar:has(.manager-menu) .nav-icon{grid-column:3;grid-row:1}
+ .manager-actions{grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .manager-actions .btn{min-height:44px;white-space:normal;padding:9px 6px;font-size:.85rem;gap:6px}
+ .topbar:has(.manager-menu) .brand{font-size:1.08rem;gap:8px;white-space:normal}
+ .topbar:has(.manager-menu) .brand img{width:76px}
+ .topbar:has(.manager-menu) .brand span{padding-left:8px}
+}
+@media(max-width:400px){
+ .topbar:has(.manager-menu){padding-inline:10px;column-gap:4px}
+ .manager-menu summary{padding-inline:6px;font-size:.82rem}
+ .manager-actions .btn svg{display:none}
+ .manager-actions .btn{font-size:.8rem}
+}

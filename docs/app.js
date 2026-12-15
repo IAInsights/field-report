@@ -1,5 +1,5 @@
 import {api,manageResults,sharedResults,testPlanningSql,planningSync,session,logout,signInWithPassword,signInFromInput,consumeCallback,pendingEmail,authMessage} from './auth.js?v=zurich1';
-import {promoterListUrl,renderAdmin} from './admin.js?v=zurich-card2';
+import {promoterListUrl,renderAdmin} from './admin.js?v=manager6';
 import {renderReports,renderResults} from './results.js?v=20261201-categories1';
 import {appendReceipts} from './receipts.js?v=20261204-availability1';
 import {renderTerrain} from './terrain.js?v=20261202-mobile-ui1';
@@ -28,6 +28,14 @@ function clientUrl(token) {
   url.hash=new URLSearchParams({partage:token}).toString();
   return url.href;
 }
+document.addEventListener('click',event=>{
+  const menu=nav.querySelector('details[open]');
+  if(menu&&!menu.contains(event.target))menu.open=false;
+});
+nav.addEventListener('keydown',event=>{
+  const menu=nav.querySelector('details[open]');
+  if(menu&&event.key==='Escape'){menu.open=false;menu.querySelector('summary').focus();}
+});
 function drawNav(){
   nav.replaceChildren();nav.classList.toggle('member-nav',!me?.admin);if(!session())return;
   const email=session().user.email||'';const home=btn(me?.admin?'Formulaires':'My reports',()=>go(),'nav-link');
@@ -50,6 +58,21 @@ function drawNav(){
     planning.setAttribute('aria-label','Planning SQL');
     if(new URL(location.href).searchParams.get('view')==='planning')planning.setAttribute('aria-current','page');
     nav.append(planning);
+  }
+  if(me?.admin){
+    const links=node('nav','manager-links');
+    links.setAttribute('aria-label','Navigation manager');
+    const menu=node('details','manager-menu'),summary=node('summary','','Menu');
+    menu.append(summary,links);
+    for(const link of nav.querySelectorAll('.nav-link'))links.append(link);
+    const actions=node('div','manager-actions');
+    if(email.toLowerCase()==='ialmeida@globe-groupe.com'){
+      const received=btn('Rapports reçus',()=>go('rapports'),'btn secondary');
+      received.prepend(icon('chart',17));actions.append(received);
+    }
+    const create=btn('Créer un rapport',()=>go('editor'),'btn primary');
+    create.prepend(icon('plus',17));actions.append(create);
+    nav.replaceChildren(actions,menu,profile);
   }
   nav.append(exit);
 }
@@ -355,13 +378,13 @@ async function render(){
   const isCurrent=()=>ix===renderIndex&&area.isConnected;
   const homeLink=document.getElementById('home');
   if(view==='client'){
-    document.documentElement.lang='fr';nav.replaceChildren();homeLink.removeAttribute('href');homeLink.setAttribute('aria-label','GLOBE Travel Retail · Field Report');
+    document.documentElement.lang='fr';nav.replaceChildren();homeLink.removeAttribute('href');homeLink.setAttribute('aria-label','GLOBE Travel Retail · Field Reports');
     document.title='Rapport client · Field Report';
     const token=new URLSearchParams(url.hash.slice(1)).get('partage');
     await renderResults(area,{load:()=>token?sharedResults(token):null,isCurrent,onLoaded:r=>{document.title=r.title+' · Field Report';}});
     return;
   }
-  homeLink.href='./';homeLink.setAttribute('aria-label','GLOBE Travel Retail · Field Report, home');drawNav();
+  homeLink.href='./';homeLink.setAttribute('aria-label','GLOBE Travel Retail · Field Reports, home');drawNav();
   if(!session()){me=null;login(area);return;}
   area.append(node('p','waiting','Loading your workspace…'));
   let focusedSection=false;

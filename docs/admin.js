@@ -98,10 +98,7 @@ function gallery(root, ctx, reports) {
   const published = reports.filter(isPublished).length+Number(!!extra);
   const drafts = total-published;
   const metric = (label,value,icon) => `<article class="metric-card">${ic(icon)}<strong class="metric-value">${value}</strong><span class="metric-label">${label}</span></article>`;
-  root.innerHTML = `<header class="admin-intro"><div><p class="eyebrow">Administration</p><h1>Formulaires terrain</h1>
-    <p>Crée tes formulaires terrain et gère les accès de tes équipes.</p></div>
-    <div class="actions">${withIcon('results','Rapports reçus','chart','secondary')}${withIcon('new','Créer un rapport','plus')}</div></header>
-    <div class="metrics-row">${metric('Rapports',total,'layers')}${metric('Publiés',published,'globe')}${metric('Brouillons',drafts,'file-text')}</div>
+  root.innerHTML = `<div class="metrics-row">${metric('Rapports',total,'layers')}${metric('Publiés',published,'globe')}${metric('Brouillons',drafts,'file-text')}</div>
     <section class="admin-library"><div class="section-head"><h2>Bibliothèque de rapports</h2></div>
     <div class="toolbar"><label class="search-box">${ic('search')}<input type="search" aria-label="Rechercher un rapport" placeholder="Rechercher un rapport…"></label>
     <div class="filter-tabs" role="group" aria-label="Statut des rapports">
