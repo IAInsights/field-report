@@ -32,3 +32,16 @@
  .today-assignment-actions{max-width:none;flex-direction:row;justify-content:space-between;align-items:center;gap:12px}
  .today-assignment-actions>.btn{min-width:145px}
 }
+
+.missing-reports-heading{flex-wrap:wrap;justify-content:flex-start}
+.missing-reports-heading .btn{margin-left:auto}
+.missing-report-row.report-overdue,.today-assignment.report-overdue{
+  background:#fde8e8;border-inline-start:4px solid #b42332
+}
+.report-overdue .missing-report-state,.report-overdue .today-assignment-status{
+  color:#922331;font-weight:700
+}
+@media(max-width:480px){
+  .missing-report-row{flex-wrap:wrap}
+  .missing-report-row .missing-report-state{flex-shrink:1}
+}
