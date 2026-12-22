@@ -4,6 +4,8 @@ const dayFormat=new Intl.DateTimeFormat('fr-FR',{weekday:'long',day:'numeric',mo
 const parisDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'});
 const formatDay=value=>dayFormat.format(new Date(value+'T12:00:00Z'));
 const labels={todo:'À compléter',open:'En cours',closed:'Envoyé'};
+export const isReportOverdue = (row, today) => (row.state === 'todo' || row.state === 'open') && row.day < today;
+export const reportStateLabel = (state, overdue) => (overdue ? 'En retard · ' : '') + labels[state];
 const time=value=>String(value||'').match(/(?:^|T|\s)(\d{2}:\d{2})/)?.[1]||'';
 
 // Segments either side of a break describe one report, never separate reports.
@@ -33,13 +35,14 @@ export async function renderTodayBoard(root,{report,api,promoter,onOpen,onCorrec
   root.replaceChildren(heading,explanation,error,totals,status,todaySection,previousSection,sent);
 
   function rowCard(row) {
-    const card=el('article','today-assignment');
+    const overdue=isReportOverdue(row,snapshot.today);
+    const card=el('article',overdue?'today-assignment report-overdue':'today-assignment');
     const info=el('div','today-assignment-info');
     info.append(el('h3','',formatDay(row.day)),line(dailyPlaces(row)||'Lieu du planning GI'));
     const hours=dailySchedule(row);
     if(hours)info.append(line(hours));
     else info.append(el('small','muted','Journée planifiée · horaires non renseignés dans GI'));
-    const state=el('span','today-assignment-status '+row.state,labels[row.state]);
+    const state=el('span','today-assignment-status '+row.state,reportStateLabel(row.state,overdue));
     const controls=el('div','today-assignment-actions');controls.append(state);
     const correcting=row.state==='closed';
     if(correcting?row.can_edit&&onCorrect:row.can_open) {

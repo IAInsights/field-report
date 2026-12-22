@@ -2,7 +2,8 @@ import {usesPlanningLocations, planningLocationKey} from './planning.js?v=202611
 
 import {el, button, actions, select, labelled, section, line, availableDestinations, categories, shopCategories, feedbackFields} from './field-controls.js?v=20261201-observations1';
 import {shiftForm, shiftDraft} from './shift-report.js?v=20261201-observations1';
-import {renderTodayBoard} from './today-board.js?v=20261201-daily1';
+import {renderTodayBoard, isReportOverdue, reportStateLabel} from './today-board.js?v=20261222-overdue';
+import {downloadMissingReports} from './missing-reports-png.js';
 import {promoterPicker} from './promoter-picker.js?v=20261202-mobile-ui1';
 
 const outcomeLabels = {approach:'Approche seule', qualified:'Échange qualifié', accompanied:'Accompagnement en boutique'};
@@ -278,7 +279,7 @@ async function renderAssignedReports(root,context) {
         const seen=new Set();
         for(const row of [...data.assignments,...data.previous]){
           if(String(row.promoter_id)!==String(person.id)||!['todo','open'].includes(row.state)||!row.day||row.day>data.today||seen.has(row.day))continue;
-          seen.add(row.day);pending.push({name:person.name,day:row.day,state:row.state});
+          seen.add(row.day);pending.push({name:person.name,day:row.day,state:row.state,overdue:isReportOverdue(row,data.today)});
         }
       };
       if(preview){
@@ -286,7 +287,7 @@ async function renderAssignedReports(root,context) {
           for(const person of roster)collect(person,{today:new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),assignments:previewRows,previous:[]});
         }else{
           const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-          pending.push({name:roster[0].name,day:today,state:'todo'});
+          pending.push({name:roster[0].name,day:today,state:'todo',overdue:false});
         }
       }else{
         const worker=async()=>{
@@ -303,10 +304,27 @@ async function renderAssignedReports(root,context) {
       count.textContent=String(pending.length)+(failures?'+':'');
       message.textContent=failures?'Liste partielle : certains rapports sont indisponibles.':pending.length?'':'Tous les rapports prévus sont envoyés.';
       message.hidden=!message.textContent;
-      for(const row of pending){
-        const item=el('div','missing-report-row'),info=el('div');
-        info.append(el('strong','',row.name),el('small','muted',formatDay(row.day)));
-        item.append(info,el('span','missing-report-state',row.state==='open'?'En cours':'À compléter'));list.append(item);
+      const entries=pending.map(row=>({
+        name:row.name, date:formatDay(row.day), overdue:row.overdue, status:reportStateLabel(row.state,row.overdue)
+      }));
+      for(const row of entries){
+        const item=el('div',row.overdue?'missing-report-row report-overdue':'missing-report-row'),info=el('div');
+        info.append(el('strong','',row.name),el('small','muted',row.date));
+        item.append(info,el('span','missing-report-state',row.status));list.append(item);
+      }
+      if(entries.length){
+        const exportError=line('');exportError.hidden=true;exportError.setAttribute('role','alert');
+        const exportButton=button('Exporter en PNG',async()=>{
+          exportButton.disabled=true;exportError.hidden=true;
+          try{
+            const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris'}).format(new Date());
+            const total=entries.length+' rapport'+(entries.length>1?'s':'');
+            await downloadMissingReports(entries,total+' · '+formatDay(day)+(failures?' · Liste partielle':''),day);
+          }catch{
+            exportError.textContent='L’export PNG a échoué. Réessaie le téléchargement.';exportError.hidden=false;
+          }finally{exportButton.disabled=false;}
+        });
+        heading.append(exportButton);missing.append(exportError);
       }
       if(failures)missing.append(button('Actualiser la liste',chooseAgain));
     }catch(err){if(live()){status.textContent=err.message||'La liste des ambassadeurs est indisponible.';card.append(button('Réessayer le chargement',chooseAgain));}}
